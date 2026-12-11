@@ -443,3 +443,22 @@ export const canMentorAccessStudent = (mentorUser, studentUser) => {
   }
   return false;
 };
+
+export const DEMO_SWITCHER_EMAIL = 'sonikaacharya2706@gmail.com';
+
+export const DEMO_ROLE_PRESETS = {
+  student: { label: 'Student', designation: 'Student', department: 'ISE', committees: [] },
+  faculty: { label: 'Faculty (CA)', designation: 'CA', department: 'ISE', committees: [] },
+  hod: { label: 'HOD', designation: 'Head of Department', department: 'ISE', committees: [] },
+  dean: { label: 'Dean (Grievance Committee)', designation: 'Dean', department: 'Academics', committees: ['grievance'] },
+  principal: { label: 'Principal', designation: 'Principal', department: 'Administration', committees: [] },
+  management: { label: 'Management', designation: 'Trust Member', department: 'Managing Trust', committees: [] },
+  office: { label: 'Office', designation: 'Administrative Officer', department: 'Campus Office', committees: [] },
+  tech_staff: { label: 'Tech Staff', designation: 'Lab and Technical Support', department: 'ISE', committees: [] },
+  security: { label: 'Security', designation: 'Security In-charge', department: 'security', committees: [] },
+  maintenance: { label: 'Maintenance', designation: 'Maintenance Supervisor', department: 'maintenance', committees: [] },
+  admin: { label: 'System Admin', designation: 'System Admin', department: 'IT Operations', committees: [] },
+};
+
+export const isDemoSwitcherEmail = (email) =>
+  String(email || '').trim().toLowerCase() === DEMO_SWITCHER_EMAIL;

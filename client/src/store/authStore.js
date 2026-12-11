@@ -83,5 +83,23 @@ export const useAuthStore = create((set, get) => {
       localStorage.setItem('user', JSON.stringify(updatedUser));
       set({ user: updatedUser });
     },
+
+    switchDemoRole: async (role, { designation, department } = {}) => {
+      set({ isLoading: true });
+      try {
+        const res = await api.post('/auth/demo-switch-role', {
+          role,
+          ...(designation ? { designation } : {}),
+          ...(department ? { department } : {}),
+        });
+        const { user, token } = res.data;
+        get().setAuth(user, token);
+        set({ isLoading: false });
+        return { success: true, user };
+      } catch (err) {
+        set({ isLoading: false });
+        return { success: false, message: err.message || 'Role switch failed' };
+      }
+    },
   };
 });

@@ -19,9 +19,9 @@ if (!process.env.JWT_SECRET) {
   throw new Error('FATAL: JWT_SECRET environment variable is missing.');
 }
 
-export const generateToken = (id, role) => {
+export const generateToken = (id, role, extraClaims = {}) => {
   return jwt.sign(
-    { id, role },
+    { id, role, ...extraClaims },
     process.env.JWT_SECRET,
     {
       expiresIn: process.env.JWT_EXPIRES || '1d',

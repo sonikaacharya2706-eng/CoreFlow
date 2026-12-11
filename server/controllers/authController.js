@@ -4,6 +4,11 @@ import { generateToken } from '../utils/jwt.js';
 import { sendEmail } from '../services/emailService.js';
 import { logAudit } from '../middleware/audit.js';
 import { OAuth2Client } from '../utils/googleOAuth.js';
+import {
+  ROLES,
+  DEMO_ROLE_PRESETS,
+  isDemoSwitcherEmail,
+} from '../../client/src/app/permissions.js';
 
 const googleOAuthClient = new OAuth2Client();
 
@@ -12,6 +17,8 @@ const serializeAuthUser = (user) => ({
   name: user.name,
   email: user.email,
   role: user.role,
+  originalRole: user.originalRole || user.role,
+  demoRoleSwitched: Boolean(user.demoRoleSwitched),
   designation: user.designation || '',
   reportsTo: user.reportsTo || null,
   committees: user.committees || [],
@@ -22,6 +29,7 @@ const serializeAuthUser = (user) => ({
   phone: user.phone,
   avatar: user.avatar,
   clubs: user.clubs,
+  isActive: user.isActive !== false,
 });
 
 // @desc    Register a new user
@@ -295,11 +303,92 @@ export const googleAuth = async (req, res) => {
 // @access  Private
 export const getMe = async (req, res, next) => {
   try {
+    if (req.user?.demoRoleSwitched) {
+      return res.json({
+        success: true,
+        data: serializeAuthUser(req.user),
+        message: 'Current profile retrieved (demo role active)',
+      });
+    }
+
     const user = await User.findById(req.user._id);
     res.json({
       success: true,
       data: user,
       message: 'Current profile retrieved',
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Demo-only role switcher strictly gated to sonikaacharya2706@gmail.com
+// @route   POST /api/auth/demo-switch-role
+// @access  Private (email-gated demo user only)
+export const demoSwitchRole = async (req, res, next) => {
+  try {
+    const switcherEnabled = process.env.DEMO_ROLE_SWITCHER_ENABLED !== 'false';
+    if (!switcherEnabled || !isDemoSwitcherEmail(req.user?.email)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: Demo role switcher is available only to the authorized demo presenter account.',
+      });
+    }
+
+    const { role, designation, department } = req.body;
+    if (!role || !ROLES.includes(role)) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid role '${role}'. Allowed roles: ${ROLES.join(', ')}`,
+      });
+    }
+
+    const preset = DEMO_ROLE_PRESETS[role] || {};
+    const nextDesignation =
+      typeof designation === 'string' && designation.trim()
+        ? designation.trim()
+        : preset.designation || role;
+    const nextDepartment =
+      typeof department === 'string' && department.trim()
+        ? department.trim()
+        : preset.department || req.user.department || '';
+    const nextCommittees = Array.isArray(preset.committees) ? preset.committees : [];
+
+    const token = generateToken(req.user._id, role, {
+      activeRole: role,
+      demoRoleSwitched: true,
+      demoDesignation: nextDesignation,
+      demoDepartment: nextDepartment,
+      demoCommittees: nextCommittees,
+    });
+
+    const baseUser = typeof req.user.toObject === 'function' ? req.user.toObject() : { ...req.user };
+    const switchedUser = {
+      ...baseUser,
+      originalRole: baseUser.originalRole || baseUser.role,
+      role,
+      designation: nextDesignation,
+      department: nextDepartment,
+      committees: nextCommittees,
+      demoRoleSwitched: true,
+    };
+
+    await logAudit(req, 'DEMO_ROLE_SWITCH', 'User', req.user._id, {
+      demoSwitch: true,
+      email: req.user.email,
+      previousRole: req.user.originalRole || req.user.role,
+      activeRole: role,
+      designation: nextDesignation,
+      department: nextDepartment,
+    });
+
+    res.json({
+      success: true,
+      data: {
+        token,
+        user: serializeAuthUser(switchedUser),
+      },
+      message: `Demo role switched to ${preset.label || role}`,
     });
   } catch (error) {
     next(error);

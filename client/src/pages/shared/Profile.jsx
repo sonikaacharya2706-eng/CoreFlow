@@ -1,13 +1,32 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../../store/authStore';
 import api from '../../api/axios';
 import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
-import { User, Lock, Shield, Mail, Phone, Building, Award } from 'lucide-react';
+import {
+  ROLES,
+  DEMO_ROLE_PRESETS,
+  isDemoSwitcherEmail,
+} from '../../app/permissions';
+import { User, Lock, Shield, Mail, Phone, Building, Award, Sparkles } from 'lucide-react';
 
 const Profile = () => {
-  const { user, updateUserProfile } = useAuthStore();
+  const navigate = useNavigate();
+  const { user, updateUserProfile, switchDemoRole } = useAuthStore();
+
+  const canUseDemoSwitcher =
+    isDemoSwitcherEmail(user?.email) &&
+    import.meta.env.VITE_DEMO_ROLE_SWITCHER !== 'false';
+
+  const [switchingRole, setSwitchingRole] = useState(false);
+  const [demoDesignation, setDemoDesignation] = useState(
+    () => user?.designation || DEMO_ROLE_PRESETS[user?.role]?.designation || ''
+  );
+  const [demoDepartment, setDemoDepartment] = useState(
+    () => user?.department || DEMO_ROLE_PRESETS[user?.role]?.department || ''
+  );
 
   const [profileData, setProfileData] = useState({
     name: user?.name || '',
@@ -25,6 +44,41 @@ const Profile = () => {
 
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingPass, setSavingPass] = useState(false);
+
+  useEffect(() => {
+    setProfileData({
+      name: user?.name || '',
+      phone: user?.phone || '',
+      department: user?.department || '',
+      year: user?.year || '',
+      clubs: user?.clubs ? user.clubs.join(', ') : '',
+    });
+    setDemoDesignation(user?.designation || DEMO_ROLE_PRESETS[user?.role]?.designation || '');
+    setDemoDepartment(user?.department || DEMO_ROLE_PRESETS[user?.role]?.department || '');
+  }, [user]);
+
+  const handleDemoRoleSelect = async (e) => {
+    const nextRole = e.target.value;
+    if (!nextRole || !canUseDemoSwitcher) return;
+
+    const preset = DEMO_ROLE_PRESETS[nextRole] || {};
+    setDemoDesignation(preset.designation || '');
+    setDemoDepartment(preset.department || '');
+    setSwitchingRole(true);
+
+    const res = await switchDemoRole(nextRole, {
+      designation: preset.designation,
+      department: preset.department,
+    });
+    setSwitchingRole(false);
+
+    if (res.success) {
+      toast.success(`Switched active demo role to ${preset.label || nextRole}`);
+      navigate('/home', { replace: true });
+    } else {
+      toast.error(res.message || 'Unable to switch demo role');
+    }
+  };
 
   const handleProfileSubmit = async (e) => {
     e.preventDefault();
@@ -96,6 +150,11 @@ const Profile = () => {
           <span className="mt-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-brand-100 text-brand-800 dark:bg-brand-900/60 dark:text-brand-300 capitalize">
             {user?.role}
           </span>
+          {user?.designation && (
+            <span className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              {user.designation}
+            </span>
+          )}
 
           <div className="w-full mt-6 space-y-3 text-left border-t border-slate-100 dark:border-slate-700/60 pt-4 text-xs">
             <div className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
@@ -123,6 +182,58 @@ const Profile = () => {
 
         {/* Right: Forms */}
         <div className="space-y-6 md:col-span-2">
+          {/* Demo-Only Role Switcher (exclusively for authorized demo presenter email) */}
+          {canUseDemoSwitcher && (
+            <Card
+              title="Demo Role Switcher"
+              subtitle="Presenter-only mode: switch active session role & permissions for live jury demonstration"
+              className="border-brand-300 dark:border-brand-700 bg-brand-50/40 dark:bg-brand-950/20"
+            >
+              <div className="space-y-3">
+                <div className="flex items-center gap-2 text-xs text-brand-700 dark:text-brand-300 font-medium">
+                  <Sparkles className="h-4 w-4 shrink-0" />
+                  Selecting a role updates your active token, rebuilds navigation &amp; RBAC, and routes to that role&apos;s Home view.
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="demo-role-select"
+                    className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
+                  >
+                    Switch Active Role
+                  </label>
+                  <select
+                    id="demo-role-select"
+                    disabled={switchingRole}
+                    value={user?.role || 'student'}
+                    onChange={handleDemoRoleSelect}
+                    className="w-full rounded-lg border border-brand-300 dark:border-brand-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  >
+                    {ROLES.map((roleKey) => {
+                      const preset = DEMO_ROLE_PRESETS[roleKey];
+                      return (
+                        <option key={roleKey} value={roleKey}>
+                          {preset?.label || roleKey} ({roleKey}) — {preset?.designation || roleKey} · {preset?.department || 'General'}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-600 dark:text-slate-300">
+                  <div className="px-3 py-2 rounded-lg bg-white/80 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700">
+                    <span className="text-slate-400">Active Designation:</span>{' '}
+                    <strong>{demoDesignation || user?.designation || user?.role}</strong>
+                  </div>
+                  <div className="px-3 py-2 rounded-lg bg-white/80 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700">
+                    <span className="text-slate-400">Active Department:</span>{' '}
+                    <strong>{demoDepartment || user?.department || 'General'}</strong>
+                  </div>
+                </div>
+              </div>
+            </Card>
+          )}
+
           {/* Profile details form */}
           <Card title="Personal Information" subtitle="Update your contact details">
             <form onSubmit={handleProfileSubmit} className="space-y-4">

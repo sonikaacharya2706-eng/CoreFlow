@@ -10,7 +10,9 @@ import {
   changePassword,
   forgotPassword,
   resetPassword,
+  demoSwitchRole,
 } from '../controllers/authController.js';
+import { ROLES } from '../../client/src/app/permissions.js';
 import { protect } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 
@@ -68,6 +70,15 @@ router.post(
 
 router.get('/me', protect, getMe);
 router.put('/profile', protect, updateProfile);
+router.post(
+  '/demo-switch-role',
+  [
+    protect,
+    body('role').isIn(ROLES).withMessage('Valid target role is required'),
+    validate,
+  ],
+  demoSwitchRole
+);
 router.put(
   '/change-password',
   [
