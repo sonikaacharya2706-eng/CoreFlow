@@ -57,15 +57,21 @@ app.use(
     contentSecurityPolicy: {
       directives: {
         ...helmet.contentSecurityPolicy.getDefaultDirectives(),
-        'script-src': ["'self'", 'https://accounts.google.com/gsi/client'],
+        'script-src': ["'self'", 'https://accounts.google.com'],
         'style-src': [
           "'self'",
-          'https://accounts.google.com/gsi/style',
+          'https://accounts.google.com',
           'https:',
           "'unsafe-inline'",
         ],
-        'frame-src': ["'self'", 'https://accounts.google.com/gsi/'],
-        'connect-src': ["'self'", 'https://accounts.google.com/gsi/', 'ws:', 'wss:'],
+        'frame-src': ["'self'", 'https://accounts.google.com'],
+        'connect-src': [
+          "'self'",
+          'https://accounts.google.com',
+          'https://oauth2.googleapis.com',
+          'ws:',
+          'wss:',
+        ],
         'img-src': ["'self'", 'data:', 'blob:', 'https:'],
       },
     },

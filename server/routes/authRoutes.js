@@ -21,11 +21,13 @@ router.get('/google-config', getGoogleConfig);
 router.post(
   '/google',
   [
-    body('credential')
-      .isString()
-      .trim()
-      .notEmpty()
-      .withMessage('A valid Google ID token (credential) is required'),
+    body().custom((value) => {
+      const candidate = value?.credential || value?.idToken || value?.token;
+      if (typeof candidate !== 'string' || candidate.trim().length === 0) {
+        throw new Error('A valid Google ID token (credential) is required');
+      }
+      return true;
+    }),
     body('accessToken')
       .not()
       .exists()

@@ -3,6 +3,9 @@ import User from '../models/User.js';
 import { generateToken } from '../utils/jwt.js';
 import { sendEmail } from '../services/emailService.js';
 import { logAudit } from '../middleware/audit.js';
+import { OAuth2Client } from '../utils/googleOAuth.js';
+
+const googleOAuthClient = new OAuth2Client();
 
 const serializeAuthUser = (user) => ({
   _id: user._id,
@@ -12,6 +15,7 @@ const serializeAuthUser = (user) => ({
   designation: user.designation || '',
   reportsTo: user.reportsTo || null,
   committees: user.committees || [],
+  emailVerified: Boolean(user.emailVerified),
   department: user.department,
   year: user.year,
   rollNo: user.rollNo,
@@ -139,13 +143,13 @@ export const getGoogleConfig = (req, res) => {
 // @desc    Google Sign-in verification (accepts ONLY a server-verified Google ID token)
 // @route   POST /api/auth/google
 // @access  Public
-export const googleAuth = async (req, res, next) => {
+export const googleAuth = async (req, res) => {
   try {
-    const { credential } = req.body;
+    const rawCredential = req.body.credential || req.body.idToken || req.body.token;
 
-    // Strict validation: Require a Google ID token (credential) only.
-    // Never accept raw emails, accessToken bypasses, or unverified client profile fields.
-    if (!credential || typeof credential !== 'string' || !credential.trim()) {
+    // Strict validation: Require a Google ID token (credential, idToken, or token) only.
+    // Never accept raw typed emails, accessToken bypasses, or unverified client profile fields.
+    if (!rawCredential || typeof rawCredential !== 'string' || !rawCredential.trim()) {
       return res.status(400).json({
         success: false,
         message: 'A valid Google ID token (credential) is required',
@@ -159,100 +163,130 @@ export const googleAuth = async (req, res, next) => {
     ).trim();
 
     if (!expectedAudience) {
+      console.error('Google Auth Error: GOOGLE_CLIENT_ID is not configured on the server.');
       return res.status(503).json({
         success: false,
         message: 'Google Sign-In is not configured on the server',
       });
     }
 
-    // Verify Google ID token signature, expiry, issuer, and audience via Google tokeninfo API
-    const response = await fetch(
-      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential.trim())}`
-    );
-
-    if (!response.ok) {
+    let payload;
+    try {
+      const ticket = await googleOAuthClient.verifyIdToken({
+        idToken: rawCredential.trim(),
+        audience: expectedAudience,
+      });
+      payload = ticket.getPayload();
+    } catch (verifyError) {
+      console.error('Google Auth Error:', verifyError?.message || verifyError);
+      const msg = verifyError?.message || 'Invalid or expired Google credential token';
       return res.status(401).json({
         success: false,
-        message: 'Invalid or expired Google credential token',
+        message:
+          msg.includes('audience') || msg.includes('jwt audience invalid')
+            ? 'Google token audience mismatch'
+            : msg.includes('issuer')
+            ? 'Invalid Google token issuer'
+            : 'Invalid or expired Google credential token',
       });
     }
 
-    const payload = await response.json();
+    if (!payload) {
+      console.error('Google Auth Error: Empty token payload returned.');
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid Google credential payload',
+      });
+    }
 
     // Check email_verified: Must be verified by Google
     const isVerified = payload.email_verified === true || payload.email_verified === 'true';
     if (!isVerified) {
+      console.error('Google Auth Error: Unverified Google email:', payload.email);
       return res.status(401).json({
         success: false,
         message: 'Google email address is not verified',
       });
     }
 
-    // Mandatory audience check: Ensure ID token was issued specifically for this application's client ID
-    if (!payload.aud || payload.aud !== expectedAudience) {
-      return res.status(401).json({
-        success: false,
-        message: 'Google token audience mismatch',
-      });
-    }
-
-    // Check issuer if provided by Google tokeninfo
-    if (
-      payload.iss &&
-      !['accounts.google.com', 'https://accounts.google.com'].includes(payload.iss)
-    ) {
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid Google token issuer',
-      });
-    }
-
     const email = payload.email?.toLowerCase().trim();
     const avatar = payload.picture || '';
+    const displayName = (payload.name || '').trim() || (email ? email.split('@')[0] : '');
 
     if (!email) {
+      console.error('Google Auth Error: Google token payload missing email claim.');
       return res.status(401).json({
         success: false,
         message: 'Google authentication failed: No verified email in Google token',
       });
     }
 
-    // Only after Google ID token verification succeeds: Look up the existing user in the database
-    const user = await User.findOne({ email });
+    // Case-insensitive lookup for existing user; auto-provision student if first-time Google sign-in
+    const escapedEmail = email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    let user =
+      (await User.findOne({ email })) ||
+      (await User.findOne({ email: { $regex: new RegExp(`^${escapedEmail}$`, 'i') } }));
+    let isNewAccount = false;
 
     if (!user) {
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid email',
+      isNewAccount = true;
+      user = await User.create({
+        name: displayName,
+        email,
+        role: 'student',
+        designation: 'Student',
+        authProvider: 'google',
+        emailVerified: true,
+        avatar,
       });
-    }
 
-    if (!user.isActive) {
-      return res.status(403).json({
-        success: false,
-        message: 'Account deactivated. Please contact an administrator.',
+      await logAudit(req, 'GOOGLE_REGISTER', 'User', user._id, {
+        email: user.email,
+        role: user.role,
       });
-    }
+    } else {
+      if (!user.isActive) {
+        console.error('Google Auth Error: Deactivated account sign-in attempt:', email);
+        return res.status(403).json({
+          success: false,
+          message: 'Account deactivated. Please contact an administrator.',
+        });
+      }
 
-    if (avatar && !user.avatar) {
-      user.avatar = avatar;
-      await user.save();
-    }
+      let modified = false;
+      if (avatar && !user.avatar) {
+        user.avatar = avatar;
+        modified = true;
+      }
+      if (!user.emailVerified) {
+        user.emailVerified = true;
+        modified = true;
+      }
+      if (modified && typeof user.save === 'function') {
+        await user.save();
+      }
 
-    await logAudit(req, 'GOOGLE_LOGIN', 'User', user._id, { email: user.email });
+      await logAudit(req, 'GOOGLE_LOGIN', 'User', user._id, { email: user.email });
+    }
 
     const token = generateToken(user._id, user.role);
 
-    res.json({
+    return res.json({
       success: true,
       data: {
         token,
         user: serializeAuthUser(user),
       },
-      message: 'Google login successful',
+      message: isNewAccount
+        ? 'Google sign-in successful. Student account created.'
+        : 'Google login successful',
     });
-  } catch (error) {
-    next(error);
+  } catch (err) {
+    console.error('Google Auth Error:', err.message);
+    return res.status(500).json({
+      success: false,
+      message: 'Google authentication failed due to a server error',
+    });
   }
 };
 

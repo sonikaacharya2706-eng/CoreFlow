@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import crypto from 'crypto';
+import jwt from 'jsonwebtoken';
 import request from 'supertest';
+import { resetGoogleCertCache } from '../utils/googleOAuth.js';
 import { generateQRToken, verifyQRToken, calculateHaversineDistance } from '../services/attendanceCrypto.js';
 import { isClashing } from '../controllers/timetableController.js';
 import { calculateSlaDueAt } from '../services/slaCron.js';
@@ -54,6 +57,7 @@ describe('CORS configuration', () => {
     expect(response.status).toBe(200);
     expect(response.headers['access-control-allow-origin']).toBe('http://peerpulse.test');
     expect(response.headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+    expect(response.headers['cross-origin-opener-policy']).toBe('same-origin-allow-popups');
   });
 
   it('continues to reject unconfigured cross-origin requests', async () => {
@@ -356,6 +360,7 @@ describe('Google Authentication & Verification (POST /api/auth/google)', () => {
     originalGoogleClientId = process.env.GOOGLE_CLIENT_ID;
     originalViteGoogleClientId = process.env.VITE_GOOGLE_CLIENT_ID;
     process.env.GOOGLE_CLIENT_ID = TEST_GOOGLE_CLIENT_ID;
+    resetGoogleCertCache();
   });
 
   afterEach(() => {
@@ -463,6 +468,7 @@ describe('Google Authentication & Verification (POST /api/auth/google)', () => {
       role: 'faculty',
       department: 'ISE',
       isActive: true,
+      emailVerified: true,
       avatar: 'https://example.com/avatar.jpg',
     });
 
@@ -510,28 +516,135 @@ describe('Google Authentication & Verification (POST /api/auth/google)', () => {
     expect(response.body.data.user.email).toBe('student01@institution.edu');
   });
 
-  it('rejects Google account with Invalid email when email is not in the database', async () => {
+  it('verifies a signed RS256 Google ID token via Google JWKS certs (accepting idToken alias)', async () => {
+    const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+    });
+    const publicJwk = {
+      ...publicKey.export({ format: 'jwk' }),
+      kid: 'test-google-kid-1',
+      alg: 'RS256',
+      use: 'sig',
+    };
+
+    const signedIdToken = jwt.sign(
+      {
+        email: 'faculty1@institution.edu',
+        email_verified: true,
+        name: 'Dr. Jordan Mercer',
+        picture: 'https://example.com/avatar.jpg',
+      },
+      privateKey,
+      {
+        algorithm: 'RS256',
+        keyid: 'test-google-kid-1',
+        audience: TEST_GOOGLE_CLIENT_ID,
+        issuer: 'https://accounts.google.com',
+        expiresIn: '5m',
+      }
+    );
+
+    vi.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      headers: { get: () => 'max-age=3600' },
+      json: async () => ({ keys: [publicJwk] }),
+    });
+
+    vi.spyOn(User, 'findOne').mockResolvedValue({
+      _id: '65e012345678901234567891',
+      name: 'Dr. Jordan Mercer',
+      email: 'faculty1@institution.edu',
+      role: 'faculty',
+      department: 'ISE',
+      isActive: true,
+      emailVerified: true,
+      avatar: 'https://example.com/avatar.jpg',
+    });
+
+    const response = await request(app)
+      .post('/api/auth/google')
+      .send({ idToken: signedIdToken });
+
+    expect(response.status).toBe(200);
+    expect(response.body.success).toBe(true);
+    expect(response.body.data.user.role).toBe('faculty');
+    expect(response.body.data.user.email).toBe('faculty1@institution.edu');
+  });
+
+  it('provisions a new student account for an unregistered verified Google account and ignores client role', async () => {
     vi.spyOn(global, 'fetch').mockResolvedValue({
       ok: true,
       json: async () => ({
-        email: 'unregistered@institution.edu',
+        email: 'newstudent@institution.edu',
         email_verified: true,
         aud: TEST_GOOGLE_CLIENT_ID,
-        name: 'Unknown User',
+        iss: 'https://accounts.google.com',
+        name: 'New Student',
+        picture: 'https://example.com/new.jpg',
       }),
     });
 
     vi.spyOn(User, 'findOne').mockResolvedValue(null);
-    const createSpy = vi.spyOn(User, 'create');
+    const createSpy = vi.spyOn(User, 'create').mockImplementation(async (doc) => ({
+      ...doc,
+      _id: '65e012345678901234567899',
+      department: '',
+      year: null,
+      phone: '',
+      clubs: [],
+      reportsTo: null,
+      committees: [],
+    }));
 
     const response = await request(app)
       .post('/api/auth/google')
-      .send({ credential: 'valid_mock_google_jwt_unknown' });
+      .send({ credential: 'valid_mock_google_jwt_new', role: 'admin' });
 
-    expect(response.status).toBe(401);
-    expect(response.body.success).toBe(false);
-    expect(response.body.message).toBe('Invalid email');
-    expect(createSpy).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    expect(response.body.success).toBe(true);
+    expect(createSpy).toHaveBeenCalledTimes(1);
+    const createdDoc = createSpy.mock.calls[0][0];
+    expect(createdDoc.role).toBe('student');
+    expect(createdDoc.designation).toBe('Student');
+    expect(createdDoc.authProvider).toBe('google');
+    expect(createdDoc.emailVerified).toBe(true);
+    expect(createdDoc.password).toBeUndefined();
+    expect(response.body.data.user.role).toBe('student');
+    expect(response.body.data.user.email).toBe('newstudent@institution.edu');
+
+    // Verify User schema allows saving an OAuth user without a password
+    const oauthUserDoc = new User(createdDoc);
+    expect(oauthUserDoc.validateSync()).toBeUndefined();
+  });
+
+  it('accepts the token field alias for Google ID tokens', async () => {
+    vi.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        email: 'student01@institution.edu',
+        email_verified: true,
+        aud: TEST_GOOGLE_CLIENT_ID,
+        iss: 'https://accounts.google.com',
+        name: 'Aarav Menon',
+      }),
+    });
+
+    vi.spyOn(User, 'findOne').mockResolvedValue({
+      _id: '65e012345678901234567892',
+      name: 'Aarav Menon',
+      email: 'student01@institution.edu',
+      role: 'student',
+      isActive: true,
+      emailVerified: true,
+    });
+
+    const response = await request(app)
+      .post('/api/auth/google')
+      .send({ token: 'valid_mock_google_jwt_alias' });
+
+    expect(response.status).toBe(200);
+    expect(response.body.success).toBe(true);
+    expect(response.body.data.user.email).toBe('student01@institution.edu');
   });
 
   it('rejects unverified Google emails when email_verified is false', async () => {
