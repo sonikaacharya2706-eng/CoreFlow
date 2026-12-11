@@ -4,9 +4,7 @@ import toast from 'react-hot-toast';
 import api from '../../api/axios';
 import { useAuthStore } from '../../store/authStore';
 import Button from '../../components/common/Button';
-
-const isValidGoogleClientId = (id) =>
-  typeof id === 'string' && id.trim().endsWith('.apps.googleusercontent.com');
+import { isValidGoogleClientId, loadGoogleIdentity } from '../../utils/googleIdentity';
 
 const Register = () => {
   const navigate = useNavigate();
@@ -43,10 +41,11 @@ const Register = () => {
   useEffect(() => {
     if (!isValidGoogleClientId(clientId)) return;
 
-    const initGisButton = () => {
-      if (!window.google?.accounts?.id || !googleBtnRef.current) return;
+    let active = true;
+    const initGisButton = (googleIdentity) => {
+      if (!googleIdentity || !googleBtnRef.current || !active) return;
 
-      window.google.accounts.id.initialize({
+      googleIdentity.initialize({
         client_id: clientId,
         callback: async (response) => {
           if (!response?.credential) {
@@ -66,7 +65,7 @@ const Register = () => {
       });
 
       googleBtnRef.current.innerHTML = '';
-      window.google.accounts.id.renderButton(googleBtnRef.current, {
+      googleIdentity.renderButton(googleBtnRef.current, {
         theme: 'outline',
         size: 'large',
         width: 360,
@@ -75,21 +74,10 @@ const Register = () => {
       });
     };
 
-    if (window.google?.accounts?.id) {
-      initGisButton();
-      return;
-    }
-
-    let script = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
-    if (!script) {
-      script = document.createElement('script');
-      script.src = 'https://accounts.google.com/gsi/client';
-      script.async = true;
-      script.defer = true;
-      document.head.appendChild(script);
-    }
-    script.addEventListener('load', initGisButton);
-    return () => script.removeEventListener('load', initGisButton);
+    loadGoogleIdentity().then(initGisButton).catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [clientId, loginWithGoogle, navigate]);
 
   const handleChange = (e) => {

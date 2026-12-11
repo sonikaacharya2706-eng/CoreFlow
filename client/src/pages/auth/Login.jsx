@@ -3,9 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import api from '../../api/axios';
 import { useAuthStore } from '../../store/authStore';
-
-const isValidGoogleClientId = (id) =>
-  typeof id === 'string' && id.trim().endsWith('.apps.googleusercontent.com');
+import { isValidGoogleClientId, loadGoogleIdentity } from '../../utils/googleIdentity';
 
 const Login = () => {
   const navigate = useNavigate();
@@ -14,6 +12,7 @@ const Login = () => {
 
   const [loading, setLoading] = useState(false);
   const [gisReady, setGisReady] = useState(false);
+  const [gisError, setGisError] = useState('');
   const [clientId, setClientId] = useState(() => {
     const envClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
     return isValidGoogleClientId(envClientId) ? envClientId.trim() : '';
@@ -38,10 +37,11 @@ const Login = () => {
   useEffect(() => {
     if (!isValidGoogleClientId(clientId)) return;
 
-    const initGisButton = () => {
-      if (!window.google?.accounts?.id || !googleBtnRef.current) return;
+    let active = true;
+    const initGisButton = (googleIdentity) => {
+      if (!googleIdentity || !googleBtnRef.current || !active) return;
 
-      window.google.accounts.id.initialize({
+      googleIdentity.initialize({
         client_id: clientId,
         callback: async (response) => {
           if (!response?.credential) {
@@ -66,7 +66,7 @@ const Login = () => {
       });
 
       googleBtnRef.current.innerHTML = '';
-      window.google.accounts.id.renderButton(googleBtnRef.current, {
+      googleIdentity.renderButton(googleBtnRef.current, {
         theme: 'outline',
         size: 'large',
         width: 360,
@@ -74,23 +74,19 @@ const Login = () => {
         shape: 'rectangular',
       });
       setGisReady(true);
+      setGisError('');
     };
 
-    if (window.google?.accounts?.id) {
-      initGisButton();
-      return;
-    }
+    setGisError('');
+    loadGoogleIdentity()
+      .then(initGisButton)
+      .catch((error) => {
+        if (active) setGisError(error.message);
+      });
 
-    let script = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
-    if (!script) {
-      script = document.createElement('script');
-      script.src = 'https://accounts.google.com/gsi/client';
-      script.async = true;
-      script.defer = true;
-      document.head.appendChild(script);
-    }
-    script.addEventListener('load', initGisButton);
-    return () => script.removeEventListener('load', initGisButton);
+    return () => {
+      active = false;
+    };
   }, [clientId, loginWithGoogle, navigate]);
 
   const handleFallbackClick = () => {
@@ -103,7 +99,7 @@ const Login = () => {
     if (window.google?.accounts?.id) {
       window.google.accounts.id.prompt();
     } else {
-      toast.error('Google Identity Services is still loading. Please wait a moment and try again.');
+      toast.error(gisError || 'Google Identity Services is still loading. Please wait a moment and try again.');
     }
   };
 
@@ -149,7 +145,13 @@ const Login = () => {
                 d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
               />
             </svg>
-            {loading ? 'Signing in...' : 'Sign in with Google'}
+            {loading
+              ? 'Signing in...'
+              : !isValidGoogleClientId(clientId)
+                ? 'Google Sign-In unavailable'
+                : gisError
+                ? 'Google Sign-In unavailable'
+                : 'Loading Google Sign-In...'}
           </button>
         )}
 

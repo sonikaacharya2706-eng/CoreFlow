@@ -5,9 +5,7 @@ import { ShieldCheck } from 'lucide-react';
 import Modal from '../common/Modal';
 import api from '../../api/axios';
 import { useAuthStore } from '../../store/authStore';
-
-const isValidGoogleClientId = (id) =>
-  typeof id === 'string' && id.trim().endsWith('.apps.googleusercontent.com');
+import { isValidGoogleClientId, loadGoogleIdentity } from '../../utils/googleIdentity';
 
 const GoogleAuthModal = ({ isOpen, onClose }) => {
   const navigate = useNavigate();
@@ -35,10 +33,11 @@ const GoogleAuthModal = ({ isOpen, onClose }) => {
   useEffect(() => {
     if (!isOpen || !isValidGoogleClientId(clientId)) return;
 
-    const initializeGoogleId = () => {
-      if (!window.google?.accounts?.id || !buttonRef.current) return;
+    let active = true;
+    const initializeGoogleId = (googleIdentity) => {
+      if (!googleIdentity || !buttonRef.current || !active) return;
 
-      window.google.accounts.id.initialize({
+      googleIdentity.initialize({
         client_id: clientId,
         callback: async (response) => {
           if (!response?.credential) {
@@ -64,7 +63,7 @@ const GoogleAuthModal = ({ isOpen, onClose }) => {
       });
 
       buttonRef.current.innerHTML = '';
-      window.google.accounts.id.renderButton(buttonRef.current, {
+      googleIdentity.renderButton(buttonRef.current, {
         theme: 'outline',
         size: 'large',
         width: 360,
@@ -73,21 +72,10 @@ const GoogleAuthModal = ({ isOpen, onClose }) => {
       });
     };
 
-    if (window.google?.accounts?.id) {
-      initializeGoogleId();
-      return;
-    }
-
-    let script = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
-    if (!script) {
-      script = document.createElement('script');
-      script.src = 'https://accounts.google.com/gsi/client';
-      script.async = true;
-      script.defer = true;
-      document.head.appendChild(script);
-    }
-    script.addEventListener('load', initializeGoogleId);
-    return () => script.removeEventListener('load', initializeGoogleId);
+    loadGoogleIdentity().then(initializeGoogleId).catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [isOpen, clientId, loginWithGoogle, navigate, onClose]);
 
   return (
