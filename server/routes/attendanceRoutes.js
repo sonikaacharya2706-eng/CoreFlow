@@ -12,19 +12,19 @@ import {
   getAttendanceReport,
 } from '../controllers/attendanceController.js';
 import { protect } from '../middleware/auth.js';
-import { authorize } from '../middleware/rbac.js';
+import { authorizePermission } from '../middleware/rbac.js';
 import { validate } from '../middleware/validate.js';
 
 const router = express.Router();
 
 router.use(protect);
 
-// Faculty session management
-router.get('/sessions/active', authorize('faculty', 'admin'), getActiveSession);
+// Faculty / HOD session management
+router.get('/sessions/active', authorizePermission('attendance.take'), getActiveSession);
 
 router.post(
   '/sessions',
-  authorize('faculty'),
+  authorizePermission('attendance.take'),
   [
     body('subject').trim().notEmpty().withMessage('Subject is required'),
     body('department').trim().notEmpty().withMessage('Department is required'),
@@ -36,14 +36,14 @@ router.post(
   startSession
 );
 
-router.patch('/sessions/:id/end', authorize('faculty'), endSession);
-router.get('/sessions/:id/qr', authorize('faculty'), getSessionQR);
-router.get('/sessions/:id/live', authorize('faculty'), getSessionLive);
+router.patch('/sessions/:id/end', authorizePermission('attendance.take'), endSession);
+router.get('/sessions/:id/qr', authorizePermission('attendance.take'), getSessionQR);
+router.get('/sessions/:id/live', authorizePermission('attendance.take'), getSessionLive);
 
 // Student marking
 router.post(
   '/mark',
-  authorize('student'),
+  authorizePermission('attendance.scan'),
   [
     body('sid').notEmpty().withMessage('Session ID is required'),
     body('token').notEmpty().withMessage('QR Token is required'),
@@ -55,7 +55,7 @@ router.post(
 // Manual attendance adjustment
 router.post(
   '/manual',
-  authorize('faculty', 'admin'),
+  authorizePermission('attendance.take'),
   [
     body('sessionId').notEmpty().withMessage('Session ID is required'),
     body('studentId').notEmpty().withMessage('Student ID is required'),
@@ -65,7 +65,7 @@ router.post(
 );
 
 // Summaries & Reports
-router.get('/my-summary', getMySummary);
-router.get('/report', authorize('faculty', 'admin'), getAttendanceReport);
+router.get('/my-summary', authorizePermission('attendance.viewOwn'), getMySummary);
+router.get('/report', authorizePermission('attendance.reports'), getAttendanceReport);
 
 export default router;

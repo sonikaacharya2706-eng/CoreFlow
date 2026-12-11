@@ -8,7 +8,7 @@ import {
   getVisitorPassQR,
 } from '../controllers/visitorController.js';
 import { protect } from '../middleware/auth.js';
-import { authorize } from '../middleware/rbac.js';
+import { authorizePermission } from '../middleware/rbac.js';
 import { validate } from '../middleware/validate.js';
 
 const router = express.Router();
@@ -17,9 +17,9 @@ router.use(protect);
 
 router
   .route('/')
-  .get(getVisitors)
+  .get(authorizePermission('visitors.viewOwn', 'visitors.onCampus'), getVisitors)
   .post(
-    authorize('security', 'faculty', 'student'),
+    authorizePermission('visitors.invite'),
     [
       body('name').trim().notEmpty().withMessage('Visitor name is required'),
       body('phone').trim().notEmpty().withMessage('Phone number is required'),
@@ -32,12 +32,12 @@ router
 
 router.post(
   '/scan',
-  authorize('security'),
+  authorizePermission('visitors.scan'),
   [body('passCode').trim().notEmpty().withMessage('Passcode is required'), validate],
   scanVisitorPass
 );
 
-router.get('/on-campus', getOnCampusVisitors);
-router.get('/:id/pass', getVisitorPassQR);
+router.get('/on-campus', authorizePermission('visitors.onCampus'), getOnCampusVisitors);
+router.get('/:id/pass', authorizePermission('visitors.viewOwn', 'visitors.onCampus'), getVisitorPassQR);
 
 export default router;

@@ -3,12 +3,12 @@ import Classroom from '../models/Classroom.js';
 import Timetable from '../models/Timetable.js';
 import RoomBooking from '../models/RoomBooking.js';
 import LostFoundItem from '../models/LostFoundItem.js';
-import AttendanceSession from '../models/AttendanceSession.js';
-import AttendanceRecord from '../models/AttendanceRecord.js';
 import Visitor from '../models/Visitor.js';
 import Complaint from '../models/Complaint.js';
 import Event from '../models/Event.js';
 import EventRegistration from '../models/EventRegistration.js';
+import AuditLog from '../models/AuditLog.js';
+import { hasPermission } from '../middleware/rbac.js';
 
 export const sortUpcomingClasses = (classes, todayDay) =>
   [...classes]
@@ -43,10 +43,8 @@ export const getDashboardSummary = async (req, res, next) => {
   try {
     const role = req.user.role;
     const userId = req.user._id;
-
     let summary = {};
 
-    // Base counts common to campus
     const [totalClassrooms, activeEventsCount, reportedLostFoundCount] = await Promise.all([
       Classroom.countDocuments({ isActive: true }),
       Event.countDocuments({ isCancelled: false, startAt: { $gte: new Date() } }),
@@ -54,45 +52,21 @@ export const getDashboardSummary = async (req, res, next) => {
     ]);
 
     if (role === 'admin') {
-      const [
-        totalUsers,
-        pendingBookings,
-        openComplaints,
-        escalatedComplaints,
-        onCampusVisitors,
-        recentComplaints,
-        pendingBookingsList,
-      ] = await Promise.all([
+      // System Admin sees accounts, settings, and system logs only (no grievance content)
+      const [totalUsers, activeUsers, auditLogsCount] = await Promise.all([
         User.countDocuments(),
-        RoomBooking.countDocuments({ status: 'pending' }),
-        Complaint.countDocuments({ status: { $nin: ['resolved', 'closed'] } }),
-        Complaint.countDocuments({ escalated: true }),
-        Visitor.countDocuments({ status: 'checked_in' }),
-        Complaint.find({ status: { $nin: ['resolved', 'closed'] } })
-          .sort({ createdAt: -1 })
-          .limit(5)
-          .populate('raisedBy', 'name'),
-        RoomBooking.find({ status: 'pending' })
-          .sort({ date: 1 })
-          .limit(5)
-          .populate('classroom', 'roomNo')
-          .populate('requestedBy', 'name'),
+        User.countDocuments({ isActive: true }),
+        AuditLog.countDocuments(),
       ]);
 
       summary = {
         role,
         stats: {
           totalUsers,
+          activeUsers,
           totalClassrooms,
-          activeEvents: activeEventsCount,
-          pendingBookings,
-          openComplaints,
-          escalatedComplaints,
-          onCampusVisitors,
-          reportedLostFound: reportedLostFoundCount,
+          auditLogsCount,
         },
-        recentComplaints,
-        pendingBookingsList,
       };
     } else if (role === 'faculty') {
       const todayDay = new Date().getDay();
@@ -119,10 +93,14 @@ export const getDashboardSummary = async (req, res, next) => {
     } else if (role === 'student') {
       const todayDay = new Date().getDay();
       const [schedule, myComplaints, myRegistrations] = await Promise.all([
-        getClassSchedule({
-          department: req.user.department,
-          ...(req.user.year && { year: req.user.year }),
-        }, todayDay, 'classroom faculty'),
+        getClassSchedule(
+          {
+            department: req.user.department,
+            ...(req.user.year && { year: req.user.year }),
+          },
+          todayDay,
+          'classroom faculty'
+        ),
         Complaint.find({ raisedBy: userId }).sort({ createdAt: -1 }).limit(5),
         EventRegistration.find({ user: userId, status: { $in: ['registered', 'waitlisted'] } })
           .populate('event')
@@ -159,7 +137,7 @@ export const getDashboardSummary = async (req, res, next) => {
         recentScans,
         foundItemsGate,
       };
-    } else if (role === 'maintenance') {
+    } else if (['maintenance', 'tech_staff'].includes(role)) {
       const [assignedCount, inProgressCount, overdueCount, assignedList] = await Promise.all([
         Complaint.countDocuments({ assignedTo: userId, status: 'assigned' }),
         Complaint.countDocuments({ assignedTo: userId, status: 'in_progress' }),
@@ -178,6 +156,39 @@ export const getDashboardSummary = async (req, res, next) => {
         },
         assignedList,
       };
+    } else {
+      // Institutional governance & office roles: hod, dean, principal, management, office
+      const [pendingBookings, openComplaints, escalatedComplaints, pendingBookingsList, recentComplaints] =
+        await Promise.all([
+          RoomBooking.countDocuments({ status: 'pending' }),
+          Complaint.countDocuments({ status: { $nin: ['resolved', 'closed'] } }),
+          Complaint.countDocuments({ escalated: true }),
+          RoomBooking.find({ status: 'pending' })
+            .sort({ date: 1 })
+            .limit(5)
+            .populate('classroom', 'roomNo')
+            .populate('requestedBy', 'name'),
+          role === 'management'
+            ? Promise.resolve([])
+            : Complaint.find({ status: { $nin: ['resolved', 'closed'] } })
+                .sort({ createdAt: -1 })
+                .limit(5)
+                .populate('raisedBy', 'name department'),
+        ]);
+
+      summary = {
+        role,
+        stats: {
+          totalClassrooms,
+          activeEvents: activeEventsCount,
+          pendingBookings,
+          openComplaints: role === 'management' ? 0 : openComplaints,
+          escalatedComplaints: role === 'management' ? 0 : escalatedComplaints,
+          reportedLostFound: reportedLostFoundCount,
+        },
+        pendingBookingsList,
+        recentComplaints,
+      };
     }
 
     res.json({
@@ -190,9 +201,9 @@ export const getDashboardSummary = async (req, res, next) => {
   }
 };
 
-// @desc    Global campus search across all 5 modules
+// @desc    Global campus search scoped by role permissions
 // @route   GET /api/search?q=
-// @access  Private / Public
+// @access  Private
 export const globalSearch = async (req, res, next) => {
   try {
     const { q } = req.query;
@@ -204,26 +215,46 @@ export const globalSearch = async (req, res, next) => {
     }
 
     const regex = new RegExp(q.trim(), 'i');
+    const canSearchRooms = hasPermission(req.user, 'rooms.freeFinder') || hasPermission(req.user, 'rooms.statusBoard');
+    const canSearchEvents = hasPermission(req.user, 'events.view');
+    const canSearchLostFound = hasPermission(req.user, 'lostfound.view');
+    const canSearchTimetable = hasPermission(req.user, 'timetable.view');
+    const canSearchComplaints = hasPermission(req.user, 'complaints.viewDetail') && req.user.role !== 'admin';
+
+    let complaintFilter = {
+      $or: [{ ticketId: regex }, { building: regex }, { room: regex }, { description: regex }],
+    };
+    if (['maintenance', 'tech_staff'].includes(req.user.role)) {
+      complaintFilter = { $and: [{ assignedTo: req.user._id }, complaintFilter] };
+    } else if (!['office', 'hod', 'dean', 'principal'].includes(req.user.role)) {
+      complaintFilter = { $and: [{ raisedBy: req.user._id }, complaintFilter] };
+    }
 
     const [classrooms, events, lostFound, complaints, timetables] = await Promise.all([
-      Classroom.find({
-        $or: [{ roomNo: regex }, { building: regex }, { facilities: { $in: [regex] } }],
-      }).limit(5),
-      Event.find({
-        isCancelled: false,
-        $or: [{ title: regex }, { description: regex }, { venue: regex }],
-      }).limit(5),
-      LostFoundItem.find({
-        $or: [{ title: regex }, { description: regex }, { location: regex }],
-      }).limit(5),
-      Complaint.find({
-        $or: [{ ticketId: regex }, { building: regex }, { room: regex }, { description: regex }],
-      }).limit(5),
-      Timetable.find({
-        $or: [{ subject: regex }, { department: regex }],
-      })
-        .populate('classroom faculty')
-        .limit(5),
+      canSearchRooms
+        ? Classroom.find({
+            $or: [{ roomNo: regex }, { building: regex }, { facilities: { $in: [regex] } }],
+          }).limit(5)
+        : Promise.resolve([]),
+      canSearchEvents
+        ? Event.find({
+            isCancelled: false,
+            $or: [{ title: regex }, { description: regex }, { venue: regex }],
+          }).limit(5)
+        : Promise.resolve([]),
+      canSearchLostFound
+        ? LostFoundItem.find({
+            $or: [{ title: regex }, { description: regex }, { location: regex }],
+          }).limit(5)
+        : Promise.resolve([]),
+      canSearchComplaints ? Complaint.find(complaintFilter).limit(5) : Promise.resolve([]),
+      canSearchTimetable
+        ? Timetable.find({
+            $or: [{ subject: regex }, { department: regex }],
+          })
+            .populate('classroom faculty')
+            .limit(5)
+        : Promise.resolve([]),
     ]);
 
     res.json({

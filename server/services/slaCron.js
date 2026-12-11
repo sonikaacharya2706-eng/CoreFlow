@@ -29,21 +29,21 @@ export const checkSlaBreaches = async () => {
 
     if (overdueTickets.length === 0) return;
 
-    const admins = await User.find({ role: 'admin', isActive: true }).select('_id');
-    const adminIds = admins.map((a) => a._id);
+    const officeStaff = await User.find({ role: 'office', isActive: true }).select('_id');
+    const officeIds = officeStaff.map((o) => o._id);
 
     for (const ticket of overdueTickets) {
       ticket.escalated = true;
       ticket.timeline.push({
         status: ticket.status,
-        remark: `SYSTEM SLA BREACH: Ticket exceeded ${ticket.priority} priority SLA deadline. Auto-escalated to Administration.`,
+        remark: `SYSTEM SLA BREACH: Ticket exceeded ${ticket.priority} priority SLA deadline. Auto-escalated to Office.`,
         at: now,
       });
 
       await ticket.save();
 
-      // Notify admins
-      await notify(adminIds, {
+      // Notify office coordinators
+      await notify(officeIds, {
         title: `🚨 SLA Escalation Alert: ${ticket.ticketId}`,
         message: `Complaint ${ticket.ticketId} (${ticket.category} in ${ticket.building} ${ticket.room}) has breached its SLA of ${ticket.priority} priority!`,
         type: 'complaint',

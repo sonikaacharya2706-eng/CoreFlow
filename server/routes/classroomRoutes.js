@@ -8,19 +8,20 @@ import {
   getClassroomStatus,
 } from '../controllers/classroomController.js';
 import { protect } from '../middleware/auth.js';
-import { authorize } from '../middleware/rbac.js';
+import { authorizePermission } from '../middleware/rbac.js';
 import { validate } from '../middleware/validate.js';
 
 const router = express.Router();
 
-router.get('/status', protect, authorize('faculty', 'admin', 'maintenance'), getClassroomStatus);
+router.use(protect);
+
+router.get('/status', authorizePermission('rooms.statusBoard'), getClassroomStatus);
 
 router
   .route('/')
-  .get(getClassrooms)
+  .get(authorizePermission('rooms.statusBoard', 'rooms.freeFinder', 'rooms.manageClassrooms'), getClassrooms)
   .post(
-    protect,
-    authorize('admin'),
+    authorizePermission('rooms.manageClassrooms'),
     [
       body('roomNo').trim().notEmpty().withMessage('Room number is required'),
       body('building').trim().notEmpty().withMessage('Building name is required'),
@@ -34,7 +35,7 @@ router
 
 router
   .route('/:id')
-  .put(protect, authorize('admin'), updateClassroom)
-  .delete(protect, authorize('admin'), deleteClassroom);
+  .put(authorizePermission('rooms.manageClassrooms'), updateClassroom)
+  .delete(authorizePermission('rooms.manageClassrooms'), deleteClassroom);
 
 export default router;

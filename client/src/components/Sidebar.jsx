@@ -28,6 +28,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
+import { hasPermission, ROUTE_PERMISSIONS } from '../app/permissions';
 
 const Sidebar = ({ isOpen, onClose }) => {
   const user = useAuthStore((state) => state.user);
@@ -247,7 +248,9 @@ const Sidebar = ({ isOpen, onClose }) => {
     navSections.forEach((section) => {
       if (/^M[1-5]\./.test(section.title)) {
         const hasActiveChild = section.items.some(
-          (item) => item.roles.includes(role) && location.pathname.startsWith(item.path)
+          (item) =>
+            hasPermission(user, ROUTE_PERMISSIONS[item.path]) &&
+            location.pathname.startsWith(item.path)
         );
         if (hasActiveChild) {
           setOpenModules((prev) => ({ ...prev, [section.title]: true }));
@@ -306,7 +309,7 @@ const Sidebar = ({ isOpen, onClose }) => {
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
           {navSections.map((section, idx) => {
             const filteredItems = section.items.filter((item) =>
-              item.roles.includes(role)
+              hasPermission(user, ROUTE_PERMISSIONS[item.path])
             );
             if (filteredItems.length === 0) return null;
 

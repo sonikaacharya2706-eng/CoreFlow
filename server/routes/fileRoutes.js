@@ -77,11 +77,15 @@ router.get('/:id', async (req, res) => {
         });
       }
 
-      // Admin has blanket authorization
       if (requester.role === 'admin') {
-        // Authorized
-      } else if (file.fileType === 'complaint') {
-        // Complaint attachments: viewable by owner (raisedBy), assignee (assignedTo), or admin
+        return res.status(403).json({
+          success: false,
+          message: 'Access denied: System Admin cannot access complaint or claim attachments',
+        });
+      }
+
+      if (file.fileType === 'complaint') {
+        // Complaint attachments: viewable by owner (raisedBy), assignee (assignedTo), or office oversight
         const complaint = await Complaint.findOne({
           $or: [
             { images: { $regex: id } },
@@ -94,11 +98,12 @@ router.get('/:id', async (req, res) => {
           file.uploadedBy?.toString() === requester.id;
         const isAssignee =
           complaint && complaint.assignedTo?.toString() === requester.id;
+        const isOversight = requester.role === 'office';
 
-        if (!isOwner && !isAssignee) {
+        if (!isOwner && !isAssignee && !isOversight) {
           return res.status(403).json({
             success: false,
-            message: 'Access denied: Only complaint owner, assigned technician, or admin may view this file',
+            message: 'Access denied: Only complaint owner, assigned staff, or office may view this file',
           });
         }
       } else if (file.fileType === 'claim') {

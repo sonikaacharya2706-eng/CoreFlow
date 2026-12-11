@@ -9,6 +9,7 @@ import LoadingSpinner from '../../components/common/LoadingSpinner';
 import EmptyState from '../../components/common/EmptyState';
 import { CalendarDays, Plus, CheckCircle, XCircle, AlertCircle, Clock, Check, X } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
+import { hasPermission } from '../../app/permissions';
 import { format } from 'date-fns';
 
 const RoomBookings = () => {
@@ -141,13 +142,13 @@ const RoomBookings = () => {
             <CalendarDays className="h-6 w-6 text-brand-600" /> Room Bookings
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            {user?.role === 'admin'
+            {hasPermission(user, 'rooms.approveBooking')
               ? 'Review, approve, or reject campus room reservation requests'
               : 'Reserve classroom facilities for guest lectures, workshops, and student activities'}
           </p>
         </div>
 
-        {['faculty', 'admin'].includes(user?.role) && (
+        {hasPermission(user, 'rooms.book') && (
           <Button onClick={() => setRequestModalOpen(true)} className="gap-2">
             <Plus className="h-4 w-4" /> Request Room Booking
           </Button>
@@ -173,7 +174,7 @@ const RoomBookings = () => {
                   <th className="py-3 px-4">Purpose</th>
                   <th className="py-3 px-4">Requested By</th>
                   <th className="py-3 px-4">Status</th>
-                  {user?.role === 'admin' && (
+                  {hasPermission(user, 'rooms.approveBooking') && (
                     <th className="py-3 px-4 text-right">Review Action</th>
                   )}
                 </tr>
@@ -230,7 +231,7 @@ const RoomBookings = () => {
                       )}
                     </td>
 
-                    {user?.role === 'admin' && (
+                    {hasPermission(user, 'rooms.approveBooking') && (
                       <td className="py-3.5 px-4 text-right">
                         {b.status === 'pending' ? (
                           <div className="flex items-center justify-end gap-1.5">

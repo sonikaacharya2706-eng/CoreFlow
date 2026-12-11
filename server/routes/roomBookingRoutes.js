@@ -7,21 +7,20 @@ import {
   decideBooking,
 } from '../controllers/roomBookingController.js';
 import { protect } from '../middleware/auth.js';
-import { authorize } from '../middleware/rbac.js';
+import { authorizePermission } from '../middleware/rbac.js';
 import { validate } from '../middleware/validate.js';
 
 const router = express.Router();
 
-// Free room search is protected (security excluded)
-router.get('/free-search', protect, authorize('faculty', 'student', 'admin', 'maintenance'), searchFreeRooms);
+router.use(protect);
 
-// Booking routes
+router.get('/free-search', authorizePermission('rooms.freeFinder'), searchFreeRooms);
+
 router
   .route('/')
-  .get(protect, authorize('faculty', 'admin'), getBookings)
+  .get(authorizePermission('rooms.book', 'rooms.approveBooking'), getBookings)
   .post(
-    protect,
-    authorize('faculty', 'admin'),
+    authorizePermission('rooms.book'),
     [
       body('classroom').notEmpty().withMessage('Classroom ID is required'),
       body('date').notEmpty().withMessage('Booking date is required'),
@@ -36,8 +35,7 @@ router
 
 router.patch(
   '/:id/decision',
-  protect,
-  authorize('admin'),
+  authorizePermission('rooms.approveBooking'),
   [
     body('status').isIn(['approved', 'rejected', 'cancelled']).withMessage('Invalid status decision'),
     validate,

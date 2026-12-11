@@ -76,16 +76,27 @@ export const registerVisitor = async (req, res, next) => {
 export const getVisitors = async (req, res, next) => {
   try {
     const { status, search, page = 1, limit = 20 } = req.query;
-    const query = {};
+    const conditions = [];
 
-    if (status) query.status = status;
-    if (search) {
-      query.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { phone: { $regex: search, $options: 'i' } },
-        { passCode: { $regex: search, $options: 'i' } },
-      ];
+    // Only security can view all visitor logs; requesters/hosts see only their own records
+    if (req.user.role !== 'security') {
+      conditions.push({
+        $or: [{ registeredBy: req.user._id }, { personToMeet: req.user._id }],
+      });
     }
+
+    if (status) conditions.push({ status });
+    if (search) {
+      conditions.push({
+        $or: [
+          { name: { $regex: search, $options: 'i' } },
+          { phone: { $regex: search, $options: 'i' } },
+          { passCode: { $regex: search, $options: 'i' } },
+        ],
+      });
+    }
+
+    const query = conditions.length > 0 ? { $and: conditions } : {};
 
     const pageNum = Math.max(1, parseInt(page, 10));
     const limitNum = Math.max(1, parseInt(limit, 10));
@@ -232,6 +243,17 @@ export const getVisitorPassQR = async (req, res, next) => {
     const visitor = await Visitor.findById(req.params.id).populate('personToMeet', 'name');
     if (!visitor) {
       return res.status(404).json({ success: false, message: 'Visitor not found' });
+    }
+
+    const isOwnerOrHost =
+      visitor.registeredBy?.toString() === req.user._id.toString() ||
+      visitor.personToMeet?._id?.toString() === req.user._id.toString();
+
+    if (req.user.role !== 'security' && !isOwnerOrHost) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: You are not authorized to access this visitor pass',
+      });
     }
 
     // Generate PNG Buffer

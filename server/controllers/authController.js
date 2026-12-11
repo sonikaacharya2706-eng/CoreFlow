@@ -4,6 +4,22 @@ import { generateToken } from '../utils/jwt.js';
 import { sendEmail } from '../services/emailService.js';
 import { logAudit } from '../middleware/audit.js';
 
+const serializeAuthUser = (user) => ({
+  _id: user._id,
+  name: user.name,
+  email: user.email,
+  role: user.role,
+  designation: user.designation || '',
+  reportsTo: user.reportsTo || null,
+  committees: user.committees || [],
+  department: user.department,
+  year: user.year,
+  rollNo: user.rollNo,
+  phone: user.phone,
+  avatar: user.avatar,
+  clubs: user.clubs,
+});
+
 // @desc    Register a new user
 // @route   POST /api/auth/register
 // @access  Public
@@ -52,18 +68,7 @@ export const register = async (req, res, next) => {
       success: true,
       data: {
         token,
-        user: {
-          _id: user._id,
-          name: user.name,
-          email: user.email,
-          role: user.role,
-          department: user.department,
-          year: user.year,
-          rollNo: user.rollNo,
-          phone: user.phone,
-          avatar: user.avatar,
-          clubs: user.clubs,
-        },
+        user: serializeAuthUser(user),
       },
       message: 'Registration successful',
     });
@@ -110,18 +115,7 @@ export const login = async (req, res, next) => {
       success: true,
       data: {
         token,
-        user: {
-          _id: user._id,
-          name: user.name,
-          email: user.email,
-          role: user.role,
-          department: user.department,
-          year: user.year,
-          rollNo: user.rollNo,
-          phone: user.phone,
-          avatar: user.avatar,
-          clubs: user.clubs,
-        },
+        user: serializeAuthUser(user),
       },
       message: 'Login successful',
     });
@@ -253,18 +247,7 @@ export const googleAuth = async (req, res, next) => {
       success: true,
       data: {
         token,
-        user: {
-          _id: user._id,
-          name: user.name,
-          email: user.email,
-          role: user.role,
-          department: user.department,
-          year: user.year,
-          rollNo: user.rollNo,
-          phone: user.phone,
-          avatar: user.avatar,
-          clubs: user.clubs,
-        },
+        user: serializeAuthUser(user),
       },
       message: 'Google login successful',
     });
@@ -303,8 +286,11 @@ export const updateProfile = async (req, res, next) => {
       }
     });
 
-    // Enforce that role, email, password, and isActive can never be updated via self-profile
+    // Enforce that role, designation, reportsTo, committees, email, password, and isActive can never be updated via self-profile
     delete updates.role;
+    delete updates.designation;
+    delete updates.reportsTo;
+    delete updates.committees;
     delete updates.email;
     delete updates.password;
     delete updates.isActive;
@@ -377,12 +363,13 @@ export const changePassword = async (req, res, next) => {
 export const forgotPassword = async (req, res, next) => {
   try {
     const { email } = req.body;
-    const user = await User.findOne({ email: email.toLowerCase() });
+    const normalizedEmail = email.toLowerCase().trim();
+    const user = await User.findOne({ email: normalizedEmail });
 
     if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: 'No user found with that email address',
+      return res.json({
+        success: true,
+        message: 'If an account exists for that email, a password reset link has been sent.',
       });
     }
 
@@ -398,13 +385,13 @@ export const forgotPassword = async (req, res, next) => {
 
     await sendEmail({
       to: user.email,
-      subject: 'Smart Campus - Password Reset Request',
+      subject: 'PeerPulse - Password Reset Request',
       text: `You requested a password reset. Please click or open the link below to reset your password:\n\n${resetUrl}\n\nIf you did not request this, please ignore this email. Token is valid for 1 hour.`,
     });
 
     res.json({
       success: true,
-      message: 'Password reset link sent to your email (check console/ethereal if testing)',
+      message: 'If an account exists for that email, a password reset link has been sent.',
     });
   } catch (error) {
     next(error);

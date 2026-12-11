@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuthStore } from './store/authStore';
+import { ROUTE_PERMISSIONS } from './app/permissions';
 
 // Layouts
 import DashboardLayout from './layouts/DashboardLayout';
@@ -62,6 +63,10 @@ import EventCheckin from './pages/m5/EventCheckin';
 import UserManagement from './pages/admin/UserManagement';
 import AuditLogs from './pages/admin/AuditLogs';
 
+const guard = (routePath, element) => (
+  <ProtectedRoute permission={ROUTE_PERMISSIONS[routePath]}>{element}</ProtectedRoute>
+);
+
 function App() {
   const { fetchMe, token } = useAuthStore();
 
@@ -92,221 +97,53 @@ function App() {
           </ProtectedRoute>
         }
       >
-        <Route path="/dashboard" element={<Dashboard />} />
-        <Route path="/profile" element={<Profile />} />
-        <Route path="/notifications" element={<NotificationsPage />} />
-        <Route path="/search" element={<GlobalSearchPage />} />
+        <Route path="/dashboard" element={guard('/dashboard', <Dashboard />)} />
+        <Route path="/profile" element={guard('/profile', <Profile />)} />
+        <Route path="/notifications" element={guard('/notifications', <NotificationsPage />)} />
+        <Route path="/search" element={guard('/search', <GlobalSearchPage />)} />
 
-        {/* M1: Smart Classroom Availability and Timetable Assistant */}
-        <Route
-          path="/m1/rooms/status"
-          element={
-            <ProtectedRoute allowedRoles={['faculty', 'admin', 'maintenance']}>
-              <RoomStatusBoard />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/m1/rooms/finder"
-          element={
-            <ProtectedRoute allowedRoles={['faculty', 'student', 'admin', 'maintenance']}>
-              <FreeRoomFinder />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/m1/timetable"
-          element={
-            <ProtectedRoute allowedRoles={['faculty', 'student', 'admin']}>
-              <TimetableViewer />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/m1/my-schedule"
-          element={
-            <ProtectedRoute allowedRoles={['faculty', 'student']}>
-              <MySchedule />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/m1/bookings"
-          element={
-            <ProtectedRoute allowedRoles={['faculty', 'admin']}>
-              <RoomBookings />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/m1/timetable/manage"
-          element={
-            <ProtectedRoute allowedRoles={['faculty', 'admin']}>
-              <TimetableManager />
-            </ProtectedRoute>
-          }
-        />
+        {/* M1: Rooms & Timetable */}
+        <Route path="/m1/rooms/status" element={guard('/m1/rooms/status', <RoomStatusBoard />)} />
+        <Route path="/m1/rooms/finder" element={guard('/m1/rooms/finder', <FreeRoomFinder />)} />
+        <Route path="/m1/timetable" element={guard('/m1/timetable', <TimetableViewer />)} />
+        <Route path="/m1/my-schedule" element={guard('/m1/my-schedule', <MySchedule />)} />
+        <Route path="/m1/bookings" element={guard('/m1/bookings', <RoomBookings />)} />
+        <Route path="/m1/timetable/manage" element={guard('/m1/timetable/manage', <TimetableManager />)} />
 
-        {/* M2: Digital Lost-and-Found Management System */}
-        <Route path="/m2/board" element={<LostFoundBoard />} />
-        <Route path="/m2/report" element={<ReportItem />} />
-        <Route path="/m2/items/:id" element={<ItemDetail />} />
-        <Route
-          path="/m2/moderation"
-          element={
-            <ProtectedRoute allowedRoles={['security', 'admin']}>
-              <AdminModeration />
-            </ProtectedRoute>
-          }
-        />
+        {/* M2: Lost & Found (Locked down via permissions.js) */}
+        <Route path="/m2/board" element={guard('/m2/board', <LostFoundBoard />)} />
+        <Route path="/m2/report" element={guard('/m2/report', <ReportItem />)} />
+        <Route path="/m2/items/:id" element={guard('/m2/items/:id', <ItemDetail />)} />
+        <Route path="/m2/moderation" element={guard('/m2/moderation', <AdminModeration />)} />
 
-        {/* M3: QR-Based Classroom Attendance and Visitor Management */}
-        <Route
-          path="/m3/faculty/live"
-          element={
-            <ProtectedRoute allowedRoles={['faculty']}>
-              <FacultyLiveClass />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/m3/student/scan"
-          element={
-            <ProtectedRoute allowedRoles={['student']}>
-              <StudentScanQR />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/m3/student/my-attendance"
-          element={
-            <ProtectedRoute allowedRoles={['student', 'faculty']}>
-              <MyAttendance />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/m3/reports"
-          element={
-            <ProtectedRoute allowedRoles={['faculty', 'admin']}>
-              <AttendanceReports />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/m3/visitors/register"
-          element={
-            <ProtectedRoute allowedRoles={['security', 'faculty', 'student']}>
-              <VisitorRegister />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/m3/visitors/scan"
-          element={
-            <ProtectedRoute allowedRoles={['security']}>
-              <VisitorScanner />
-            </ProtectedRoute>
-          }
-        />
-        <Route path="/m3/visitors/on-campus" element={<VisitorsOnCampus />} />
+        {/* M3: Attendance & Visitors (Visitors On Campus locked down via permissions.js) */}
+        <Route path="/m3/faculty/live" element={guard('/m3/faculty/live', <FacultyLiveClass />)} />
+        <Route path="/m3/student/scan" element={guard('/m3/student/scan', <StudentScanQR />)} />
+        <Route path="/m3/student/my-attendance" element={guard('/m3/student/my-attendance', <MyAttendance />)} />
+        <Route path="/m3/reports" element={guard('/m3/reports', <AttendanceReports />)} />
+        <Route path="/m3/visitors/register" element={guard('/m3/visitors/register', <VisitorRegister />)} />
+        <Route path="/m3/visitors/scan" element={guard('/m3/visitors/scan', <VisitorScanner />)} />
+        <Route path="/m3/visitors/on-campus" element={guard('/m3/visitors/on-campus', <VisitorsOnCampus />)} />
 
-        {/* M4: Campus Maintenance and Complaint Reporting Application */}
-        <Route
-          path="/m4/raise"
-          element={
-            <ProtectedRoute allowedRoles={['student', 'faculty']}>
-              <RaiseComplaint />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/m4/my-complaints"
-          element={
-            <ProtectedRoute allowedRoles={['student', 'faculty']}>
-              <MyComplaints />
-            </ProtectedRoute>
-          }
-        />
-        <Route path="/m4/complaints/:id" element={<ComplaintDetail />} />
-        <Route
-          path="/m4/manager"
-          element={
-            <ProtectedRoute allowedRoles={['admin']}>
-              <ComplaintManager />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/m4/maintenance-board"
-          element={
-            <ProtectedRoute allowedRoles={['maintenance', 'admin']}>
-              <MaintenanceTaskBoard />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/m4/analytics"
-          element={
-            <ProtectedRoute allowedRoles={['admin', 'maintenance']}>
-              <ComplaintAnalytics />
-            </ProtectedRoute>
-          }
-        />
+        {/* M4: Maintenance & Complaints (Complaint detail locked down; admin excluded) */}
+        <Route path="/m4/raise" element={guard('/m4/raise', <RaiseComplaint />)} />
+        <Route path="/m4/my-complaints" element={guard('/m4/my-complaints', <MyComplaints />)} />
+        <Route path="/m4/complaints/:id" element={guard('/m4/complaints/:id', <ComplaintDetail />)} />
+        <Route path="/m4/manager" element={guard('/m4/manager', <ComplaintManager />)} />
+        <Route path="/m4/maintenance-board" element={guard('/m4/maintenance-board', <MaintenanceTaskBoard />)} />
+        <Route path="/m4/analytics" element={guard('/m4/analytics', <ComplaintAnalytics />)} />
 
-        {/* M5: Smart College Event and Activity Notification System */}
-        <Route path="/m5/events" element={<EventCalendarList />} />
-        <Route path="/m5/events/:id" element={<EventDetail />} />
-        <Route
-          path="/m5/manage"
-          element={
-            <ProtectedRoute allowedRoles={['faculty', 'admin']}>
-              <CreateEditEvent />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/m5/my-events"
-          element={
-            <ProtectedRoute allowedRoles={['student', 'faculty']}>
-              <MyEvents />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/m5/events/:id/checkin"
-          element={
-            <ProtectedRoute allowedRoles={['faculty', 'admin']}>
-              <EventCheckin />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/m5/checkin"
-          element={
-            <ProtectedRoute allowedRoles={['faculty', 'admin']}>
-              <EventCheckin />
-            </ProtectedRoute>
-          }
-        />
+        {/* M5: Events */}
+        <Route path="/m5/events" element={guard('/m5/events', <EventCalendarList />)} />
+        <Route path="/m5/events/:id" element={guard('/m5/events/:id', <EventDetail />)} />
+        <Route path="/m5/manage" element={guard('/m5/manage', <CreateEditEvent />)} />
+        <Route path="/m5/my-events" element={guard('/m5/my-events', <MyEvents />)} />
+        <Route path="/m5/events/:id/checkin" element={guard('/m5/events/:id/checkin', <EventCheckin />)} />
+        <Route path="/m5/checkin" element={guard('/m5/checkin', <EventCheckin />)} />
 
         {/* Administration */}
-        <Route
-          path="/admin/users"
-          element={
-            <ProtectedRoute allowedRoles={['admin']}>
-              <UserManagement />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin/audit-logs"
-          element={
-            <ProtectedRoute allowedRoles={['admin']}>
-              <AuditLogs />
-            </ProtectedRoute>
-          }
-        />
+        <Route path="/admin/users" element={guard('/admin/users', <UserManagement />)} />
+        <Route path="/admin/audit-logs" element={guard('/admin/audit-logs', <AuditLogs />)} />
       </Route>
 
       {/* Catch-all redirect to / */}

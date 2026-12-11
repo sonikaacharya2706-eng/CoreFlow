@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
+import { ROLES } from '../../client/src/app/permissions.js';
 
 const userSchema = new mongoose.Schema(
   {
@@ -23,8 +24,22 @@ const userSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: ['admin', 'faculty', 'student', 'security', 'maintenance'],
+      enum: ROLES,
       required: [true, 'Role is required'],
+    },
+    designation: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    reportsTo: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    committees: {
+      type: [String],
+      default: [],
     },
     department: {
       type: String,

@@ -72,10 +72,10 @@ export const createComplaint = async (req, res, next) => {
       priority,
     });
 
-    // Notify Admins
-    const admins = await User.find({ role: 'admin', isActive: true }).select('_id');
+    // Notify Office coordinators
+    const officeStaff = await User.find({ role: 'office', isActive: true }).select('_id');
     await notify(
-      admins.map((a) => a._id),
+      officeStaff.map((o) => o._id),
       {
         title: `New Maintenance Ticket: ${ticketId}`,
         message: `${req.user.name} reported a ${priority} priority ${category} issue in ${building} ${room}`,
@@ -108,13 +108,19 @@ export const getComplaints = async (req, res, next) => {
     const query = {};
 
     // Role Filtering:
-    // Students / Faculty: only complaints raised by themselves
-    // Maintenance: only complaints assigned to them (or submitted if unassigned)
-    // Admin: all complaints
-    if (['student', 'faculty'].includes(req.user.role)) {
-      query.raisedBy = req.user._id;
-    } else if (req.user.role === 'maintenance') {
+    // System Admin: no access to complaint/grievance content
+    // Maintenance / Tech staff: only complaints assigned to them
+    // Office / HOD / Dean / Principal: oversight queue (or own)
+    // All other requesters (Student, Faculty, Security, etc.): own complaints only
+    if (req.user.role === 'admin') {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: System Admin cannot access complaint or grievance content',
+      });
+    } else if (['maintenance', 'tech_staff'].includes(req.user.role)) {
       query.assignedTo = req.user._id;
+    } else if (!['office', 'hod', 'dean', 'principal'].includes(req.user.role)) {
+      query.raisedBy = req.user._id;
     }
 
     if (status) query.status = status;
@@ -165,11 +171,18 @@ export const getComplaintById = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Complaint not found' });
     }
 
-    // Role guard: student can only view own ticket unless staff
-    if (
-      ['student', 'faculty'].includes(req.user.role) &&
-      complaint.raisedBy?._id.toString() !== req.user._id.toString()
-    ) {
+    if (req.user.role === 'admin') {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: System Admin cannot access complaint or grievance content',
+      });
+    }
+
+    const isRaisedByMe = complaint.raisedBy?._id.toString() === req.user._id.toString();
+    const isAssignedToMe = complaint.assignedTo?._id.toString() === req.user._id.toString();
+    const isOversightRole = ['office', 'hod', 'dean', 'principal'].includes(req.user.role);
+
+    if (!isRaisedByMe && !isAssignedToMe && !isOversightRole) {
       return res.status(403).json({ success: false, message: 'Access denied to this ticket' });
     }
 
@@ -190,10 +203,10 @@ export const assignComplaint = async (req, res, next) => {
   try {
     const { assignedTo, remark } = req.body;
     const staff = await User.findById(assignedTo);
-    if (!staff || staff.role !== 'maintenance') {
+    if (!staff || !['maintenance', 'tech_staff'].includes(staff.role)) {
       return res.status(400).json({
         success: false,
-        message: 'Invalid staff assignment: must be an active maintenance user',
+        message: 'Invalid staff assignment: must be an active maintenance or technical staff user',
       });
     }
 
@@ -268,16 +281,16 @@ export const updateComplaintStatus = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Complaint not found' });
     }
 
-    // Role check: maintenance can only update their assigned tickets
+    // Role check: maintenance and tech_staff can only update their assigned tickets
     if (
-      req.user.role === 'maintenance' &&
+      ['maintenance', 'tech_staff'].includes(req.user.role) &&
       complaint.assignedTo?.toString() !== req.user._id.toString()
     ) {
       return res.status(403).json({ success: false, message: 'You are not assigned to this ticket' });
     }
 
     // Algorithm H: Status transitions only forward: submitted -> assigned -> in_progress -> resolved -> closed
-    // Closed only by admin or complainant submitting feedback
+    // Closed only by office or complainant submitting feedback
     const currentIndex = STATUS_ORDER.indexOf(complaint.status);
     const targetIndex = STATUS_ORDER.indexOf(status);
 
@@ -288,10 +301,10 @@ export const updateComplaintStatus = async (req, res, next) => {
       });
     }
 
-    if (status === 'closed' && req.user.role !== 'admin') {
+    if (status === 'closed' && req.user.role !== 'office') {
       return res.status(403).json({
         success: false,
-        message: 'Tickets can only be closed by Administrator or by complainant submitting feedback',
+        message: 'Tickets can only be closed by Office staff or by complainant submitting feedback',
       });
     }
 

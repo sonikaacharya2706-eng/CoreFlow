@@ -77,10 +77,10 @@ export const createItem = async (req, res, next) => {
         sendEmailAlert: true,
       });
 
-      // Notify admins
-      const admins = await User.find({ role: 'admin', isActive: true }).select('_id');
+      // Notify security staff
+      const securityStaff = await User.find({ role: 'security', isActive: true }).select('_id');
       await notify(
-        admins.map((a) => a._id),
+        securityStaff.map((s) => s._id),
         {
           title: `Lost & Found Match Detected (${bestMatch.score}%)`,
           message: `Algorithm G detected a match between Lost: '${type === 'lost' ? item.title : bestMatch.item.title}' and Found: '${type === 'found' ? item.title : bestMatch.item.title}'`,
@@ -186,11 +186,11 @@ export const getItemById = async (req, res, next) => {
       });
     }
 
-    // Also fetch associated claims if user is admin, security, or owner
+    // Also fetch associated claims if user is security or item owner
     let claims = [];
     if (req.user) {
       const isOwner = req.user._id.toString() === item.reportedBy?._id.toString();
-      const isStaff = ['admin', 'security'].includes(req.user.role);
+      const isStaff = req.user.role === 'security';
       if (isOwner || isStaff) {
         claims = await Claim.find({ item: item._id })
           .populate('claimant', 'name email phone rollNo')
@@ -278,11 +278,11 @@ export const confirmMatch = async (req, res, next) => {
       });
     }
 
-    // Permission: Admin, Security, or Owner of either item
+    // Permission: Security or Owner of either item
     const isOwner =
       req.user._id.toString() === itemA.reportedBy.toString() ||
       req.user._id.toString() === itemB.reportedBy.toString();
-    const isStaff = ['admin', 'security'].includes(req.user.role);
+    const isStaff = req.user.role === 'security';
 
     if (!isOwner && !isStaff) {
       return res.status(403).json({
@@ -368,7 +368,7 @@ export const createClaim = async (req, res, next) => {
       link: `/m2/items/${item._id}`,
     });
 
-    const securityUsers = await User.find({ role: { $in: ['security', 'admin'] }, isActive: true }).select('_id');
+    const securityUsers = await User.find({ role: 'security', isActive: true }).select('_id');
     await notify(
       securityUsers.map((s) => s._id),
       {
@@ -395,7 +395,7 @@ export const createClaim = async (req, res, next) => {
 export const getClaims = async (req, res, next) => {
   try {
     const query = {};
-    if (!['admin', 'security'].includes(req.user.role)) {
+    if (req.user.role !== 'security') {
       query.claimant = req.user._id;
     }
 

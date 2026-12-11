@@ -397,6 +397,19 @@ describe('Google Authentication & Verification (POST /api/auth/google)', () => {
     expect(response.body.success).toBe(false);
   });
 
+  it('rejects typed-email or accessToken even when paired with a credential field', async () => {
+    const response = await request(app)
+      .post('/api/auth/google')
+      .send({
+        credential: 'some_token',
+        email: 'admin@institution.edu',
+        accessToken: 'ya29.fake',
+      });
+
+    expect(response.status).toBe(400);
+    expect(response.body.success).toBe(false);
+  });
+
   it('rejects Google sign-in when server GOOGLE_CLIENT_ID is not configured', async () => {
     delete process.env.GOOGLE_CLIENT_ID;
     delete process.env.VITE_GOOGLE_CLIENT_ID;

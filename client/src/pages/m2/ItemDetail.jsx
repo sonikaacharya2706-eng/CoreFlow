@@ -254,7 +254,7 @@ const ItemDetail = () => {
                         Inspect
                       </Link>
 
-                      {(isOwner || ['admin', 'security'].includes(user?.role)) && (
+                      {(isOwner || user?.role === 'security') && (
                         <Button
                           size="sm"
                           variant="teal"

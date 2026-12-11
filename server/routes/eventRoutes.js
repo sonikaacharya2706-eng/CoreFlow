@@ -15,20 +15,21 @@ import {
   getEventAnalytics,
 } from '../controllers/eventController.js';
 import { protect } from '../middleware/auth.js';
-import { authorize } from '../middleware/rbac.js';
+import { authorizePermission } from '../middleware/rbac.js';
 import { upload } from '../middleware/upload.js';
 import { validate } from '../middleware/validate.js';
 
 const router = express.Router();
 
-router.get('/analytics/summary', protect, authorize('faculty', 'admin'), getEventAnalytics);
+router.use(protect);
+
+router.get('/analytics/summary', authorizePermission('events.manage'), getEventAnalytics);
 
 router
   .route('/')
-  .get(getEvents)
+  .get(authorizePermission('events.view'), getEvents)
   .post(
-    protect,
-    authorize('faculty', 'admin'),
+    authorizePermission('events.manage'),
     upload.single('poster'),
     [
       body('title').trim().notEmpty().withMessage('Title is required'),
@@ -48,21 +49,21 @@ router
 
 router
   .route('/:id')
-  .get(getEventById)
-  .put(protect, authorize('faculty', 'admin'), upload.single('poster'), updateEvent)
-  .delete(protect, authorize('faculty', 'admin'), deleteEvent);
+  .get(authorizePermission('events.view'), getEventById)
+  .put(authorizePermission('events.manage'), upload.single('poster'), updateEvent)
+  .delete(authorizePermission('events.manage'), deleteEvent);
 
 router
   .route('/:id/register')
-  .post(protect, registerForEvent)
-  .delete(protect, cancelRegistration);
+  .post(authorizePermission('events.register'), registerForEvent)
+  .delete(authorizePermission('events.register'), cancelRegistration);
 
-router.get('/:id/registrations', protect, authorize('faculty', 'admin'), getEventRegistrations);
-router.post('/:id/checkin', protect, authorize('faculty', 'admin'), checkInAttendee);
-router.get('/:id/qr', protect, authorize('faculty', 'admin'), getEventQR);
+router.get('/:id/registrations', authorizePermission('events.manage'), getEventRegistrations);
+router.post('/:id/checkin', authorizePermission('events.checkin'), checkInAttendee);
+router.get('/:id/qr', authorizePermission('events.checkin'), getEventQR);
 router.post(
   '/:id/feedback',
-  protect,
+  authorizePermission('events.register'),
   [
     body('rating').isInt({ min: 1, max: 5 }).withMessage('Rating must be between 1 and 5'),
     validate,

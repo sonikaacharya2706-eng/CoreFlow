@@ -13,41 +13,39 @@ import {
   deleteTimetableImage,
 } from '../controllers/timetableImageController.js';
 import { protect } from '../middleware/auth.js';
-import { authorize } from '../middleware/rbac.js';
+import { authorizePermission } from '../middleware/rbac.js';
 import { validate } from '../middleware/validate.js';
 import { upload } from '../middleware/upload.js';
 
 const router = express.Router();
 
+router.use(protect);
+
 // Timetable Image Sheet upload & view routes
 router.post(
   '/images',
-  protect,
-  authorize('faculty', 'admin'),
+  authorizePermission('timetable.manage'),
   upload.single('image'),
   uploadTimetableImage
 );
 router.get(
   '/images',
-  protect,
-  authorize('faculty', 'student', 'admin'),
+  authorizePermission('timetable.view'),
   getTimetableImages
 );
 router.delete(
   '/images/:id',
-  protect,
-  authorize('faculty', 'admin'),
+  authorizePermission('timetable.manage'),
   deleteTimetableImage
 );
 
-router.get('/my', protect, getMyTimetable);
+router.get('/my', authorizePermission('timetable.mySchedule'), getMyTimetable);
 
 router
   .route('/')
-  .get(protect, authorize('faculty', 'student', 'admin'), getTimetables)
+  .get(authorizePermission('timetable.view'), getTimetables)
   .post(
-    protect,
-    authorize('admin', 'faculty'),
+    authorizePermission('timetable.manage'),
     [
       body('classroom').notEmpty().withMessage('Classroom ID is required'),
       body('subject').trim().notEmpty().withMessage('Subject is required'),
@@ -64,7 +62,7 @@ router
 
 router
   .route('/:id')
-  .put(protect, authorize('admin', 'faculty'), updateTimetableEntry)
-  .delete(protect, authorize('admin', 'faculty'), deleteTimetableEntry);
+  .put(authorizePermission('timetable.manage'), updateTimetableEntry)
+  .delete(authorizePermission('timetable.manage'), deleteTimetableEntry);
 
 export default router;

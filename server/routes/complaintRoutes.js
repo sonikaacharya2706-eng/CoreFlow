@@ -10,7 +10,7 @@ import {
   getComplaintAnalytics,
 } from '../controllers/complaintController.js';
 import { protect } from '../middleware/auth.js';
-import { authorize } from '../middleware/rbac.js';
+import { authorizePermission } from '../middleware/rbac.js';
 import { upload } from '../middleware/upload.js';
 import { validate } from '../middleware/validate.js';
 
@@ -18,13 +18,13 @@ const router = express.Router();
 
 router.use(protect);
 
-router.get('/analytics/summary', authorize('admin', 'maintenance'), getComplaintAnalytics);
+router.get('/analytics/summary', authorizePermission('complaints.analytics'), getComplaintAnalytics);
 
 router
   .route('/')
-  .get(getComplaints)
+  .get(authorizePermission('complaints.viewOwn', 'complaints.viewDetail'), getComplaints)
   .post(
-    authorize('student', 'faculty'),
+    authorizePermission('complaints.raise'),
     upload.array('images', 3),
     [
       body('category')
@@ -42,18 +42,18 @@ router
     createComplaint
   );
 
-router.get('/:id', getComplaintById);
+router.get('/:id', authorizePermission('complaints.viewDetail'), getComplaintById);
 
 router.patch(
   '/:id/assign',
-  authorize('admin'),
+  authorizePermission('complaints.assign'),
   [body('assignedTo').notEmpty().withMessage('Technician user ID is required'), validate],
   assignComplaint
 );
 
 router.patch(
   '/:id/status',
-  authorize('maintenance', 'admin'),
+  authorizePermission('complaints.work', 'complaints.assign'),
   upload.array('images', 3),
   [
     body('status')
@@ -66,6 +66,7 @@ router.patch(
 
 router.post(
   '/:id/feedback',
+  authorizePermission('complaints.viewOwn'),
   [
     body('rating')
       .isInt({ min: 1, max: 5 })

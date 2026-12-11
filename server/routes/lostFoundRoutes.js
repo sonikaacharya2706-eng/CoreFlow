@@ -9,16 +9,19 @@ import {
   createClaim,
 } from '../controllers/lostFoundController.js';
 import { protect } from '../middleware/auth.js';
+import { authorizePermission } from '../middleware/rbac.js';
 import { upload } from '../middleware/upload.js';
 import { validate } from '../middleware/validate.js';
 
 const router = express.Router();
 
+router.use(protect);
+
 router
   .route('/')
-  .get(getItems)
+  .get(authorizePermission('lostfound.view'), getItems)
   .post(
-    protect,
+    authorizePermission('lostfound.report'),
     upload.array('images', 3),
     [
       body('type').isIn(['lost', 'found']).withMessage("Type must be 'lost' or 'found'"),
@@ -34,13 +37,13 @@ router
     createItem
   );
 
-router.get('/:id', getItemById);
-router.get('/:id/matches', protect, getSuggestedMatches);
-router.post('/:id/confirm-match', protect, confirmMatch);
+router.get('/:id', authorizePermission('lostfound.view'), getItemById);
+router.get('/:id/matches', authorizePermission('lostfound.view'), getSuggestedMatches);
+router.post('/:id/confirm-match', authorizePermission('lostfound.view'), confirmMatch);
 
 router.post(
   '/:id/claims',
-  protect,
+  authorizePermission('lostfound.claim'),
   upload.array('proofImages', 3),
   [
     body('proofDescription').trim().notEmpty().withMessage('Proof description is required'),

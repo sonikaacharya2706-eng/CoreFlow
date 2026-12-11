@@ -26,6 +26,18 @@ router.post(
       .trim()
       .notEmpty()
       .withMessage('A valid Google ID token (credential) is required'),
+    body('accessToken')
+      .not()
+      .exists()
+      .withMessage('accessToken is not supported; send a Google ID token credential'),
+    body('email')
+      .not()
+      .exists()
+      .withMessage('Typed email sign-in is not supported; send a Google ID token credential'),
+    body('expectedEmail')
+      .not()
+      .exists()
+      .withMessage('expectedEmail is not supported; send a Google ID token credential'),
     validate,
   ],
   googleAuth

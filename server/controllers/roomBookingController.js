@@ -191,7 +191,7 @@ export const createBooking = async (req, res, next) => {
       }
     }
 
-    // Create booking
+    // Create booking (all bookings enter pending approval chain; approvers cannot self-approve)
     const booking = await RoomBooking.create({
       classroom,
       requestedBy: req.user._id,
@@ -200,7 +200,7 @@ export const createBooking = async (req, res, next) => {
       endTime,
       purpose,
       expectedStrength: Number(expectedStrength),
-      status: req.user.role === 'admin' ? 'approved' : 'pending',
+      status: 'pending',
     });
 
     const populated = await RoomBooking.findById(booking._id)
@@ -214,11 +214,14 @@ export const createBooking = async (req, res, next) => {
       time: `${startTime}-${endTime}`,
     });
 
-    // Notify admins if pending
+    // Notify room approvers (HOD / Office)
     if (booking.status === 'pending') {
-      const admins = await User.find({ role: 'admin', isActive: true }).select('_id');
+      const approvers = await User.find({
+        role: { $in: ['hod', 'office'] },
+        isActive: true,
+      }).select('_id');
       await notify(
-        admins.map((a) => a._id),
+        approvers.map((a) => a._id),
         {
           title: 'New Room Booking Request',
           message: `${req.user.name} requested Room ${populated.classroom?.roomNo} for '${purpose}' on ${date} (${startTime}-${endTime})`,
@@ -236,10 +239,7 @@ export const createBooking = async (req, res, next) => {
     res.status(201).json({
       success: true,
       data: populated,
-      message:
-        booking.status === 'approved'
-          ? 'Room booked and approved immediately (Admin)'
-          : 'Room booking request submitted for admin approval',
+      message: 'Room booking request submitted for approval',
     });
   } catch (error) {
     next(error);
@@ -254,7 +254,7 @@ export const getBookings = async (req, res, next) => {
     const { status, date } = req.query;
     const query = {};
 
-    if (req.user.role === 'faculty') {
+    if (!['hod', 'dean', 'principal', 'office'].includes(req.user.role)) {
       query.requestedBy = req.user._id;
     }
     if (status) query.status = status;

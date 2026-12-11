@@ -82,24 +82,98 @@ const seedDatabase = async () => {
 
     console.log('[Seed] Database wiped. Seeding new initial data...');
 
-    // 1. ACCOUNTS
+    // 1. ACCOUNTS (All 11 institutional roles + hierarchy + committee memberships)
 
-    // Admin
+    // System Admin (IT role outside approval chain)
     const admin = await User.create({
       name: 'System Administrator',
       email: 'admin@institution.edu',
       password: resolveAccountPassword('SEED_PWD_ADMIN'),
       role: 'admin',
+      designation: 'System Admin',
       department: 'IT Operations',
       phone: '+91 9000000000',
     });
 
-    // Faculty (Dummy Institutional Accounts)
+    // Management (Trust Member)
+    const management = await User.create({
+      name: 'Dr. Arthur Pendelton',
+      email: 'management@institution.edu',
+      password: resolveAccountPassword('SEED_PWD_MANAGEMENT'),
+      role: 'management',
+      designation: 'Trust Member',
+      department: 'Managing Trust',
+      phone: '+91 9000000010',
+    });
+
+    // Principal
+    const principal = await User.create({
+      name: 'Dr. Evelyn Shaw',
+      email: 'principal@institution.edu',
+      password: resolveAccountPassword('SEED_PWD_PRINCIPAL'),
+      role: 'principal',
+      designation: 'Principal',
+      reportsTo: management._id,
+      department: 'Administration',
+      phone: '+91 9000000011',
+    });
+
+    // Dean
+    const dean = await User.create({
+      name: 'Dr. Vikramaditya Rao',
+      email: 'dean@institution.edu',
+      password: resolveAccountPassword('SEED_PWD_DEAN'),
+      role: 'dean',
+      designation: 'Dean',
+      reportsTo: principal._id,
+      committees: ['grievance'],
+      department: 'Academics',
+      phone: '+91 9000000012',
+    });
+
+    // HOD (Department Head - ISE)
+    const hod = await User.create({
+      name: 'Dr. Kiran Hegde',
+      email: 'hod.ise@institution.edu',
+      password: resolveAccountPassword('SEED_PWD_HOD'),
+      role: 'hod',
+      designation: 'Head of Department',
+      reportsTo: dean._id,
+      department: 'ISE',
+      phone: '+91 9000000013',
+    });
+
+    // Office (Parallel office track)
+    const office = await User.create({
+      name: 'Suresh Deshpande',
+      email: 'office@institution.edu',
+      password: resolveAccountPassword('SEED_PWD_OFFICE'),
+      role: 'office',
+      designation: 'Administrative Officer',
+      reportsTo: principal._id,
+      department: 'Campus Office',
+      phone: '+91 9000000014',
+    });
+
+    const officeSup = await User.create({
+      name: 'Lakshmi Narayan',
+      email: 'office.super@institution.edu',
+      password: resolveAccountPassword('SEED_PWD_OFFICE_SUP'),
+      role: 'office',
+      designation: 'Office Superintendent',
+      reportsTo: office._id,
+      department: 'Campus Office',
+      phone: '+91 9000000015',
+    });
+
+    // Faculty (Dummy Institutional Accounts; faculty2 sits on the grievance committee)
     const faculty1 = await User.create({
       name: 'Dr. Jordan Mercer',
       email: 'faculty1@institution.edu',
       password: resolveAccountPassword('SEED_PWD_FACULTY1'),
       role: 'faculty',
+      designation: 'Professor',
+      reportsTo: hod._id,
       department: 'ISE',
       phone: '+91 9000000001',
     });
@@ -109,6 +183,9 @@ const seedDatabase = async () => {
       email: 'faculty2@institution.edu',
       password: resolveAccountPassword('SEED_PWD_FACULTY2'),
       role: 'faculty',
+      designation: 'Associate Professor',
+      reportsTo: hod._id,
+      committees: ['grievance'],
       department: 'ISE',
       phone: '+91 9000000002',
     });
@@ -118,6 +195,8 @@ const seedDatabase = async () => {
       email: 'faculty3@institution.edu',
       password: resolveAccountPassword('SEED_PWD_FACULTY3'),
       role: 'faculty',
+      designation: 'Assistant Professor',
+      reportsTo: hod._id,
       department: 'ISE',
       phone: '+91 9000000003',
     });
@@ -127,8 +206,22 @@ const seedDatabase = async () => {
       email: 'faculty4@institution.edu',
       password: resolveAccountPassword('SEED_PWD_FACULTY4'),
       role: 'faculty',
+      designation: 'Assistant Professor',
+      reportsTo: hod._id,
       department: 'ISE',
       phone: '+91 9000000004',
+    });
+
+    // Tech Staff
+    const techStaff = await User.create({
+      name: 'Ramesh Nair',
+      email: 'techstaff@institution.edu',
+      password: resolveAccountPassword('SEED_PWD_TECH_STAFF'),
+      role: 'tech_staff',
+      designation: 'Lab and Technical Support',
+      reportsTo: hod._id,
+      department: 'ISE',
+      phone: '+91 9000000016',
     });
 
     // Students (15 Dummy Institutional Student Accounts)
@@ -158,6 +251,8 @@ const seedDatabase = async () => {
         email: s.email.trim().toLowerCase(),
         password: resolveAccountPassword(`SEED_PWD_STUDENT${i + 1}`),
         role: 'student',
+        designation: 'Student',
+        reportsTo: faculty1._id,
         department: 'ISE',
         year: s.year,
         rollNo: s.rollNo,
@@ -173,6 +268,8 @@ const seedDatabase = async () => {
       email: 'security@institution.edu',
       password: resolveAccountPassword('SEED_PWD_SECURITY'),
       role: 'security',
+      designation: 'Security Staff',
+      reportsTo: office._id,
       department: 'Campus Gate Security',
       phone: '+91 9000000005',
     });
@@ -183,6 +280,8 @@ const seedDatabase = async () => {
       email: 'maintenance@institution.edu',
       password: resolveAccountPassword('SEED_PWD_MAINTENANCE'),
       role: 'maintenance',
+      designation: 'Maintenance Staff',
+      reportsTo: office._id,
       department: 'Facilities Maintenance',
       phone: '+91 9000000006',
     });
@@ -192,6 +291,8 @@ const seedDatabase = async () => {
       email: 'maintenance1@institution.edu',
       password: resolveAccountPassword('SEED_PWD_MAINTENANCE1'),
       role: 'maintenance',
+      designation: 'Maintenance Staff',
+      reportsTo: office._id,
       department: 'Facilities Maintenance',
       phone: '+91 9000000007',
     });
@@ -201,11 +302,13 @@ const seedDatabase = async () => {
       email: 'maintenance2@institution.edu',
       password: resolveAccountPassword('SEED_PWD_MAINTENANCE2'),
       role: 'maintenance',
+      designation: 'Maintenance Staff',
+      reportsTo: office._id,
       department: 'Facilities Maintenance',
       phone: '+91 9000000008',
     });
 
-    console.log('[Seed] 17 User accounts seeded.');
+    console.log('[Seed] 27 User accounts seeded across all 11 institutional roles.');
 
     // 2. CLASSROOMS (12 classrooms: lecture, lab, seminar)
     const classroomDefs = [
@@ -534,7 +637,7 @@ const seedDatabase = async () => {
         claimant: students[3]._id,
         proofDescription: 'The name and student details on the identity card match my campus profile.',
         status: 'approved',
-        verifiedBy: admin._id,
+        verifiedBy: security._id,
         remark: 'Student identity verified; item returned at the security desk.',
       },
       {
@@ -542,7 +645,7 @@ const seedDatabase = async () => {
         claimant: students[4]._id,
         proofDescription: 'I believe this key belongs to me, but I cannot identify the attached keychain.',
         status: 'rejected',
-        verifiedBy: admin._id,
+        verifiedBy: security._id,
         remark: 'Claimant could not provide identifying details for the key.',
       },
     ]);
@@ -651,7 +754,7 @@ const seedDatabase = async () => {
         phone: '+91 9123456783',
         email: 'emily@guest.com',
         purpose: 'Parent Inquiry for Admissions',
-        personToMeet: admin._id,
+        personToMeet: office._id,
         idProofType: 'National ID',
         idProofNumber: 'ID-554433',
         passCode: generateVisitorPassCode(),
@@ -664,13 +767,13 @@ const seedDatabase = async () => {
         phone: '+91 9123456784',
         email: 'david@wildlife.org',
         purpose: 'Environmental Audit Inspection',
-        personToMeet: admin._id,
+        personToMeet: principal._id,
         idProofType: 'Passport',
         idProofNumber: 'P7654321',
         passCode: generateVisitorPassCode(),
         status: 'expected',
         expectedDate: tomorrow,
-        registeredBy: admin._id,
+        registeredBy: office._id,
       },
       {
         name: 'George Clark',
@@ -1081,7 +1184,7 @@ const seedDatabase = async () => {
         link: `/m5/events/${testEventCapacity2._id}`,
       },
       {
-        user: admin._id,
+        user: office._id,
         title: '🚨 SLA Escalation Alert: CMP-2026-0001',
         message: 'Ticket CMP-2026-0001 (Server rack UPS in CS-LAB-1) breached critical 4h SLA.',
         type: 'complaint',
@@ -1109,15 +1212,15 @@ const seedDatabase = async () => {
         ip: '127.0.0.1',
       },
       {
-        actor: admin._id,
+        actor: security._id,
         action: 'CLAIM_APPROVED',
         entity: 'Claim',
         entityId: seededClaims[1]._id,
-        meta: { item: seededLf[5].title, claimant: 'Emma Watson' },
+        meta: { item: seededLf[5].title, claimant: 'Meera Iyer' },
         ip: '127.0.0.1',
       },
       {
-        actor: admin._id,
+        actor: office._id,
         action: 'COMPLAINT_ASSIGNED',
         entity: 'Complaint',
         entityId: seededComplaints.find((complaint) => complaint.ticketId === 'CMP-2026-0013')._id,
@@ -1130,15 +1233,19 @@ const seedDatabase = async () => {
     console.log('\n============================================================');
     console.log('PEERPULSE: DATABASE SEEDING COMPLETED!');
     console.log('============================================================');
-    console.log('Seeded Accounts (individual passwords via SEED_PWD_* env vars or random per-account generation; use Forgot Password to set):');
-    console.log('  [ADMIN]       : admin@institution.edu');
-    console.log('  [FACULTY 1]   : faculty1@institution.edu (Dr. Jordan Mercer)');
-    console.log('  [FACULTY 2]   : faculty2@institution.edu (Prof. Elena Vance)');
-    console.log('  [FACULTY 3]   : faculty3@institution.edu (Prof. Marcus Cole)');
-    console.log('  [FACULTY 4]   : faculty4@institution.edu (Prof. Hannah Sterling)');
-    console.log('  [STUDENTS]    : 15 Student accounts (student01@institution.edu .. student15@institution.edu)');
+    console.log('Seeded Accounts (all 11 institutional roles; individual passwords via SEED_PWD_* env vars or random per-account generation):');
+    console.log('  [MANAGEMENT]  : management@institution.edu (Trust Member)');
+    console.log('  [PRINCIPAL]   : principal@institution.edu (Principal)');
+    console.log('  [DEAN]        : dean@institution.edu (Dean, committees: [grievance])');
+    console.log('  [HOD]         : hod.ise@institution.edu (Head of Department - ISE)');
+    console.log('  [OFFICE]      : office@institution.edu, office.super@institution.edu');
+    console.log('  [FACULTY]     : faculty1@institution.edu .. faculty4@institution.edu (faculty2 committees: [grievance])');
+    console.log('  [TECH_STAFF]  : techstaff@institution.edu (Lab & Technical Support)');
+    console.log('  [STUDENTS]    : student01@institution.edu .. student15@institution.edu');
     console.log('  [SECURITY]    : security@institution.edu');
     console.log('  [MAINTENANCE] : maintenance@institution.edu, maintenance1@institution.edu, maintenance2@institution.edu');
+    console.log('  [ADMIN]       : admin@institution.edu (System Admin - IT & settings only)');
+    console.log('  [HINT]        : Use Forgot Password or SEED_PWD_* env vars for local testing.');
     console.log('============================================================\n');
 
     process.exit(0);

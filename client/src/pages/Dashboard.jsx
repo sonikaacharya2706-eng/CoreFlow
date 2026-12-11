@@ -21,6 +21,7 @@ import {
   Bell,
 } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
+import { hasPermission } from '../app/permissions';
 import { useSocket } from '../hooks/useSocket';
 import AcademicTimetableCard from '../components/m1/AcademicTimetableCard';
 import { format } from 'date-fns';
@@ -128,11 +129,13 @@ const Dashboard = () => {
         </div>
 
         <div className="flex items-center gap-2">
-          <Link to="/m1/rooms/status">
-            <Button variant="secondary" size="sm" className="bg-white/10 hover:bg-white/20 text-white border-0">
-              Live Room Board
-            </Button>
-          </Link>
+          {hasPermission(user, 'rooms.statusBoard') && (
+            <Link to="/m1/rooms/status">
+              <Button variant="secondary" size="sm" className="bg-white/10 hover:bg-white/20 text-white border-0">
+                Live Room Board
+              </Button>
+            </Link>
+          )}
           <Link to="/notifications">
             <Button variant="secondary" size="sm" className="bg-white/10 hover:bg-white/20 text-white border-0">
               Notifications
@@ -141,122 +144,111 @@ const Dashboard = () => {
         </div>
       </div>
 
-      {/* ADMIN DASHBOARD */}
+      {/* SYSTEM ADMIN DASHBOARD (IT & Settings Only - No Grievance Content) */}
       {role === 'admin' && (
         <div className="space-y-6">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <Card className="border-l-4 border-l-brand-600 p-4">
               <span className="text-[11px] font-semibold text-slate-400 uppercase">Campus Users</span>
-              <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">{stats.totalUsers}</p>
+              <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">{stats.totalUsers ?? 0}</p>
+            </Card>
+            <Card className="border-l-4 border-l-emerald-500 p-4">
+              <span className="text-[11px] font-semibold text-slate-400 uppercase">Active Accounts</span>
+              <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">{stats.activeUsers ?? 0}</p>
             </Card>
             <Card className="border-l-4 border-l-teal-500 p-4">
               <span className="text-[11px] font-semibold text-slate-400 uppercase">Active Classrooms</span>
-              <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">{stats.totalClassrooms}</p>
-            </Card>
-            <Card className="border-l-4 border-l-amber-500 p-4">
-              <span className="text-[11px] font-semibold text-slate-400 uppercase">Pending Bookings</span>
-              <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">{stats.pendingBookings}</p>
+              <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">{stats.totalClassrooms ?? 0}</p>
             </Card>
             <Card className="border-l-4 border-l-rose-500 p-4">
-              <span className="text-[11px] font-semibold text-slate-400 uppercase">SLA Escalations</span>
-              <p className="text-2xl font-bold text-rose-600 dark:text-rose-400 mt-1">{stats.escalatedComplaints}</p>
+              <span className="text-[11px] font-semibold text-slate-400 uppercase">Audit Log Entries</span>
+              <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">{stats.auditLogsCount ?? 0}</p>
             </Card>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <Card title="Quick Admin Navigation" className="md:col-span-2">
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-                <Link to="/admin/users" className="p-3 rounded-lg border bg-slate-50 dark:bg-slate-900 hover:bg-brand-50 transition">
-                  <Users className="h-5 w-5 text-brand-600 mb-1" />
-                  <p className="font-bold">Manage Users</p>
-                  <p className="text-[10px] text-slate-400">Roles, accounts, status</p>
-                </Link>
-                <Link to="/m1/bookings" className="p-3 rounded-lg border bg-slate-50 dark:bg-slate-900 hover:bg-brand-50 transition">
-                  <Calendar className="h-5 w-5 text-teal-600 mb-1" />
-                  <p className="font-bold">Room Bookings</p>
-                  <p className="text-[10px] text-slate-400">Review {stats.pendingBookings} pending</p>
-                </Link>
-                <Link to="/m4/manager" className="p-3 rounded-lg border bg-slate-50 dark:bg-slate-900 hover:bg-brand-50 transition">
-                  <Wrench className="h-5 w-5 text-amber-600 mb-1" />
-                  <p className="font-bold">Complaint Desk</p>
-                  <p className="text-[10px] text-slate-400">Dispatch technicians</p>
-                </Link>
-                <Link to="/m2/moderation" className="p-3 rounded-lg border bg-slate-50 dark:bg-slate-900 hover:bg-brand-50 transition">
-                  <PackageSearch className="h-5 w-5 text-purple-600 mb-1" />
-                  <p className="font-bold">Lost & Found Claims</p>
-                  <p className="text-[10px] text-slate-400">Verify handover proof</p>
-                </Link>
-                <Link to="/m3/visitors/on-campus" className="p-3 rounded-lg border bg-slate-50 dark:bg-slate-900 hover:bg-brand-50 transition">
-                  <ShieldCheck className="h-5 w-5 text-emerald-600 mb-1" />
-                  <p className="font-bold">Visitor Gate Log</p>
-                  <p className="text-[10px] text-slate-400">{stats.onCampusVisitors} on campus</p>
-                </Link>
-                <Link to="/admin/audit-logs" className="p-3 rounded-lg border bg-slate-50 dark:bg-slate-900 hover:bg-brand-50 transition">
-                  <Clock className="h-5 w-5 text-rose-600 mb-1" />
-                  <p className="font-bold">System Audit Logs</p>
-                  <p className="text-[10px] text-slate-400">Immutable security trace</p>
-                </Link>
-              </div>
-            </Card>
+          <Card title="System Administration">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <Link to="/admin/users" className="p-4 rounded-lg border bg-slate-50 dark:bg-slate-900 hover:bg-brand-50 transition">
+                <Users className="h-5 w-5 text-brand-600 mb-1" />
+                <p className="font-bold">Manage Users &amp; Roles</p>
+                <p className="text-[10px] text-slate-400">Accounts, designations, hierarchy, committees</p>
+              </Link>
+              <Link to="/admin/audit-logs" className="p-4 rounded-lg border bg-slate-50 dark:bg-slate-900 hover:bg-brand-50 transition">
+                <Clock className="h-5 w-5 text-rose-600 mb-1" />
+                <p className="font-bold">System Audit Logs</p>
+                <p className="text-[10px] text-slate-400">Immutable security &amp; workflow trace</p>
+              </Link>
+            </div>
+          </Card>
+        </div>
+      )}
 
-            <Card title="Campus Overview">
-              <div className="space-y-3 text-xs">
-                <div className="flex justify-between py-1.5 border-b">
-                  <span className="text-slate-500">Upcoming Events:</span>
-                  <span className="font-bold">{stats.activeEvents}</span>
-                </div>
-                <div className="flex justify-between py-1.5 border-b">
-                  <span className="text-slate-500">Reported Items:</span>
-                  <span className="font-bold">{stats.reportedLostFound}</span>
-                </div>
-                <div className="flex justify-between py-1.5 border-b">
-                  <span className="text-slate-500">Open Complaints:</span>
-                  <span className="font-bold">{stats.openComplaints}</span>
-                </div>
-                <div className="flex justify-between py-1.5">
-                  <span className="text-slate-500">Visitors on Campus:</span>
-                  <span className="font-bold">{stats.onCampusVisitors}</span>
-                </div>
-              </div>
+      {/* GOVERNANCE & OFFICE DASHBOARD (HOD, Dean, Principal, Management, Office) */}
+      {['hod', 'dean', 'principal', 'management', 'office'].includes(role) && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <Card className="border-l-4 border-l-brand-600 p-4">
+              <span className="text-[11px] font-semibold text-slate-400 uppercase">Active Classrooms</span>
+              <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">{stats.totalClassrooms ?? 0}</p>
             </Card>
+            <Card className="border-l-4 border-l-teal-500 p-4">
+              <span className="text-[11px] font-semibold text-slate-400 uppercase">Upcoming Events</span>
+              <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">{stats.activeEvents ?? 0}</p>
+            </Card>
+            <Card className="border-l-4 border-l-amber-500 p-4">
+              <span className="text-[11px] font-semibold text-slate-400 uppercase">Pending Room Bookings</span>
+              <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">{stats.pendingBookings ?? 0}</p>
+            </Card>
+            {role !== 'management' && (
+              <Card className="border-l-4 border-l-rose-500 p-4">
+                <span className="text-[11px] font-semibold text-slate-400 uppercase">Open Tickets</span>
+                <p className="text-2xl font-bold text-rose-600 dark:text-rose-400 mt-1">{stats.openComplaints ?? 0}</p>
+              </Card>
+            )}
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card title="Open Complaints" action={<Link to="/m4/manager"><Button size="sm" variant="outline">Manage</Button></Link>}>
-              {dashboard.recentComplaints?.length ? (
-                <div className="space-y-3">
-                  {dashboard.recentComplaints.map((complaint) => (
-                    <div key={complaint._id} className="border-b last:border-0 pb-2 last:pb-0 text-xs">
-                      <p className="font-bold">{complaint.ticketId} · {complaint.category}</p>
-                      <p className="text-slate-500">{complaint.building}, {complaint.room} · {complaint.raisedBy?.name}</p>
-                      <p className="text-slate-400 capitalize">{complaint.status.replace('_', ' ')}</p>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-xs text-slate-400 py-4 text-center">No open complaints.</p>
-              )}
-            </Card>
+            {hasPermission(user, 'rooms.book') && (
+              <Card title="Pending Room Bookings" action={<Link to="/m1/bookings"><Button size="sm" variant="outline">Review</Button></Link>}>
+                {dashboard.pendingBookingsList?.length ? (
+                  <div className="space-y-3">
+                    {dashboard.pendingBookingsList.map((booking) => (
+                      <div key={booking._id} className="border-b last:border-0 pb-2 last:pb-0 text-xs">
+                        <p className="font-bold">{booking.purpose}</p>
+                        <p className="text-slate-500">
+                          {booking.classroom?.roomNo} · {booking.requestedBy?.name}
+                        </p>
+                        <p className="text-slate-400">
+                          {format(new Date(booking.date), 'MMM d')} · {booking.startTime}–{booking.endTime}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-400 py-4 text-center">No room bookings are waiting for review.</p>
+                )}
+              </Card>
+            )}
 
-            <Card title="Pending Room Bookings" action={<Link to="/m1/bookings"><Button size="sm" variant="outline">Review</Button></Link>}>
-              {dashboard.pendingBookingsList?.length ? (
-                <div className="space-y-3">
-                  {dashboard.pendingBookingsList.map((booking) => (
-                    <div key={booking._id} className="border-b last:border-0 pb-2 last:pb-0 text-xs">
-                      <p className="font-bold">{booking.purpose}</p>
-                      <p className="text-slate-500">
-                        {booking.classroom?.roomNo} · {booking.requestedBy?.name}
-                      </p>
-                      <p className="text-slate-400">
-                        {format(new Date(booking.date), 'MMM d')} · {booking.startTime}–{booking.endTime}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-xs text-slate-400 py-4 text-center">No room bookings are waiting for review.</p>
-              )}
-            </Card>
+            {role !== 'management' && hasPermission(user, 'complaints.viewDetail') && (
+              <Card title="Open Tickets" action={hasPermission(user, 'complaints.assign') ? <Link to="/m4/manager"><Button size="sm" variant="outline">Manage</Button></Link> : null}>
+                {dashboard.recentComplaints?.length ? (
+                  <div className="space-y-3">
+                    {dashboard.recentComplaints.map((complaint) => (
+                      <div key={complaint._id} className="border-b last:border-0 pb-2 last:pb-0 text-xs">
+                        <Link to={`/m4/complaints/${complaint._id}`} className="font-bold hover:underline">
+                          {complaint.ticketId} · {complaint.category}
+                        </Link>
+                        <p className="text-slate-500">{complaint.building}, {complaint.room} · {complaint.raisedBy?.name}</p>
+                        <p className="text-slate-400 capitalize">{complaint.status.replace('_', ' ')}</p>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-400 py-4 text-center">No open tickets.</p>
+                )}
+              </Card>
+            )}
           </div>
         </div>
       )}
@@ -620,8 +612,8 @@ const Dashboard = () => {
         </div>
       )}
 
-      {/* MAINTENANCE DASHBOARD */}
-      {role === 'maintenance' && (
+      {/* MAINTENANCE / TECH STAFF DASHBOARD */}
+      {['maintenance', 'tech_staff'].includes(role) && (
         <div className="space-y-6">
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
             <Card className="border-l-4 border-l-brand-600 p-4">

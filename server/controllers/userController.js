@@ -24,7 +24,11 @@ export const getUsers = async (req, res, next) => {
     const skip = (pageNum - 1) * limitNum;
 
     const [users, total] = await Promise.all([
-      User.find(query).skip(skip).limit(limitNum).sort({ createdAt: -1 }),
+      User.find(query)
+        .populate('reportsTo', 'name email role designation')
+        .skip(skip)
+        .limit(limitNum)
+        .sort({ createdAt: -1 }),
       User.countDocuments(query),
     ]);
 
@@ -49,9 +53,22 @@ export const getUsers = async (req, res, next) => {
 // @access  Private (admin)
 export const createUser = async (req, res, next) => {
   try {
-    const { name, email, password, role, department, year, rollNo, phone, clubs } = req.body;
+    const {
+      name,
+      email,
+      password,
+      role,
+      designation,
+      reportsTo,
+      committees,
+      department,
+      year,
+      rollNo,
+      phone,
+      clubs,
+    } = req.body;
 
-    const existingUser = await User.findOne({ email: email.toLowerCase() });
+    const existingUser = await User.findOne({ email: email.toLowerCase().trim() });
     if (existingUser) {
       return res.status(409).json({
         success: false,
@@ -71,9 +88,16 @@ export const createUser = async (req, res, next) => {
 
     const user = await User.create({
       name,
-      email: email.toLowerCase(),
+      email: email.toLowerCase().trim(),
       password,
       role,
+      designation: designation || '',
+      reportsTo: reportsTo || null,
+      committees: Array.isArray(committees)
+        ? committees
+        : typeof committees === 'string' && committees.trim()
+        ? committees.split(',').map((c) => c.trim()).filter(Boolean)
+        : [],
       department: department || '',
       year: year ? Number(year) : null,
       rollNo: rollNo || undefined,
