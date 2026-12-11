@@ -1,15 +1,14 @@
 import mongoose from 'mongoose';
 import AuditLog from '../models/AuditLog.js';
 
-export const logAudit = async (req, action, entity, entityId, meta = {}) => {
+export const logAudit = async (req, action, entity, entityId, meta = {}, extras = {}) => {
   try {
     if (mongoose.connection.readyState !== 1) {
-      // Database not connected (e.g. unit testing or disconnected state)
       return;
     }
 
     const ip =
-      req?.headers['x-forwarded-for']?.split(',')[0] ||
+      req?.headers?.['x-forwarded-for']?.split(',')[0] ||
       req?.socket?.remoteAddress ||
       req?.ip ||
       '';
@@ -22,6 +21,10 @@ export const logAudit = async (req, action, entity, entityId, meta = {}) => {
       entity,
       entityId,
       meta,
+      agentSuggestion: extras.agentSuggestion ?? meta?.agentSuggestion ?? null,
+      citedClause: extras.citedClause ?? meta?.citedClause ?? '',
+      humanDecision: extras.humanDecision ?? meta?.humanDecision ?? '',
+      overrideReason: extras.overrideReason ?? meta?.overrideReason ?? '',
       ip,
     });
   } catch (error) {

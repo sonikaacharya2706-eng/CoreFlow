@@ -124,6 +124,7 @@ export const PERMISSIONS = {
   // Requests (Students and staff; excludes IT admin)
   'requests.submit': { roles: REQUESTER_ROLES },
   'requests.viewOwn': { roles: REQUESTER_ROLES },
+  'requests.viewDetail': { roles: REQUESTER_ROLES, allowCommittee: true },
   'requests.recommend': { roles: ['faculty'] },
 
   // Approvals (Faculty, HOD, Dean, Principal, Management, Office; excludes System Admin)
@@ -236,6 +237,7 @@ export const ROUTE_PERMISSIONS = {
 
   '/requests/new': 'requests.submit',
   '/requests/mine': 'requests.viewOwn',
+  '/requests/:id': 'requests.viewDetail',
 
   '/approvals/pending': 'approvals.view',
   '/approvals/history': 'approvals.view',

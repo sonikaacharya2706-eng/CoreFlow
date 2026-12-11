@@ -25,6 +25,22 @@ const auditLogSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.Mixed,
       default: {},
     },
+    agentSuggestion: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
+    citedClause: {
+      type: String,
+      default: '',
+    },
+    humanDecision: {
+      type: String,
+      default: '',
+    },
+    overrideReason: {
+      type: String,
+      default: '',
+    },
     ip: {
       type: String,
       default: '',

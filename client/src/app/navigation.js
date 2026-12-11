@@ -28,17 +28,17 @@ export const NAV_GROUPS = [
     items: [
       {
         label: 'New Request',
-        path: '/m4/raise',
+        path: '/requests/new',
         icon: 'plus',
-        permission: ROUTE_PERMISSIONS['/m4/raise'],
-        matchPaths: ['/m4/raise', '/requests/new'],
+        permission: ROUTE_PERMISSIONS['/requests/new'],
+        matchPaths: ['/requests/new', '/m4/raise'],
       },
       {
         label: 'My Requests',
-        path: '/m4/my-complaints',
+        path: '/requests/mine',
         icon: 'list',
-        permission: ROUTE_PERMISSIONS['/m4/my-complaints'],
-        matchPaths: ['/m4/my-complaints', '/m4/complaints', '/requests/mine'],
+        permission: ROUTE_PERMISSIONS['/requests/mine'],
+        matchPaths: ['/requests/mine', '/m4/my-complaints', '/m4/complaints'],
       },
     ],
   },

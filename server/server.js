@@ -32,6 +32,9 @@ import eventRoutes from './routes/eventRoutes.js';
 import { initEventReminderCron } from './services/eventReminderCron.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import fileRoutes from './routes/fileRoutes.js';
+import requestRoutes from './routes/requestRoutes.js';
+import approvalRoutes from './routes/approvalRoutes.js';
+import workflowRuleRoutes from './routes/workflowRuleRoutes.js';
 
 // Load environment variables
 dotenv.config();
@@ -191,6 +194,11 @@ app.use('/api/complaints', complaintRoutes);
 
 // Mount M5 API routes
 app.use('/api/events', eventRoutes);
+
+// Mount Unified Request & Workflow Engine routes
+app.use('/api/requests', requestRoutes);
+app.use('/api/approvals', approvalRoutes);
+app.use('/api/workflow-rules', workflowRuleRoutes);
 
 // Mount File Storage API (MongoDB GridFS / Buffer File storage)
 app.use('/api/files', fileRoutes);

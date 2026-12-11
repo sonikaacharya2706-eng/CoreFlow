@@ -1,0 +1,297 @@
+import Request, { REQUEST_TYPES } from '../models/Request.js';
+import ApprovalStep from '../models/ApprovalStep.js';
+import WorkflowRule from '../models/WorkflowRule.js';
+import User from '../models/User.js';
+import {
+  buildApprovalChainForRequest,
+  matchWorkflowRule,
+  WorkflowError,
+} from '../workflows/approvalEngine.js';
+import { DEFAULT_WORKFLOW_RULES } from '../workflows/defaultRules.js';
+import { notify } from '../services/notificationService.js';
+import { logAudit } from '../middleware/audit.js';
+
+const generateRequestId = async () => {
+  const year = new Date().getFullYear();
+  const prefix = `REQ-${year}-`;
+  const latest = await Request.findOne({ requestId: { $regex: `^${prefix}` } }).sort({
+    requestId: -1,
+  });
+
+  let seq = 1;
+  if (latest?.requestId) {
+    const parts = latest.requestId.split('-');
+    const lastNum = parseInt(parts[2], 10);
+    if (!Number.isNaN(lastNum)) seq = lastNum + 1;
+  }
+
+  return `${prefix}${String(seq).padStart(4, '0')}`;
+};
+
+const canViewRequest = (user, requestDoc, steps = []) => {
+  if (!user || !requestDoc) return false;
+  const userIdStr = user._id.toString();
+  const isRequester = requestDoc.requester?._id
+    ? requestDoc.requester._id.toString() === userIdStr
+    : requestDoc.requester?.toString() === userIdStr;
+
+  if (isRequester) return true;
+
+  const isStepParticipant = steps.some(
+    (s) =>
+      (s.approver?._id ? s.approver._id.toString() : s.approver?.toString()) === userIdStr ||
+      (s.originalApprover?._id
+        ? s.originalApprover._id.toString()
+        : s.originalApprover?.toString()) === userIdStr
+  );
+
+  // Sensitive grievances: ONLY requester and assigned committee approver(s)
+  if (requestDoc.isSensitive || requestDoc.type === 'sensitive_grievance') {
+    return isStepParticipant;
+  }
+
+  // System Admin has no access to grievance or request approval content
+  if (user.role === 'admin') {
+    return false;
+  }
+
+  if (isStepParticipant) return true;
+  if (['principal', 'dean', 'office'].includes(user.role)) return true;
+  if (
+    user.role === 'hod' &&
+    requestDoc.department &&
+    user.department &&
+    requestDoc.department.toLowerCase() === user.department.toLowerCase()
+  ) {
+    return true;
+  }
+
+  return false;
+};
+
+// @desc    Get active faculty coordinators for Student Event request submission
+// @route   GET /api/requests/coordinators
+// @access  Private (requests.submit)
+export const getCoordinators = async (req, res, next) => {
+  try {
+    const filter = { role: 'faculty', isActive: true };
+    const faculty = await User.find(filter)
+      .select('name email department designation')
+      .sort({ name: 1 });
+
+    res.json({
+      success: true,
+      data: faculty,
+      message: 'Coordinators retrieved',
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Preview deterministic approval chain for a request type/amount
+// @route   GET /api/requests/preview-chain
+// @access  Private (requests.submit)
+export const previewChain = async (req, res, next) => {
+  try {
+    const { type = 'student_event', amount = 0, isSensitive = 'false' } = req.query;
+    const rules = await WorkflowRule.find({ isActive: true }).sort({ priority: 1 });
+    const rule = matchWorkflowRule(
+      type,
+      { amount: Number(amount), isSensitive: isSensitive === 'true' },
+      rules.length > 0 ? rules : DEFAULT_WORKFLOW_RULES
+    );
+
+    res.json({
+      success: true,
+      data: {
+        ruleName: rule.name,
+        type: rule.type,
+        chain: rule.chain,
+      },
+      message: 'Approval chain preview generated',
+    });
+  } catch (error) {
+    if (error instanceof WorkflowError) {
+      return res.status(error.statusCode).json({ success: false, message: error.message });
+    }
+    next(error);
+  }
+};
+
+// @desc    Submit a new institutional request and build deterministic approval chain
+// @route   POST /api/requests
+// @access  Private (requests.submit)
+export const createRequest = async (req, res, next) => {
+  try {
+    const {
+      type,
+      title,
+      details = {},
+      department,
+      amount = 0,
+      isSensitive = false,
+      risk = 'low',
+    } = req.body;
+
+    if (!REQUEST_TYPES.includes(type)) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid request type '${type}'`,
+      });
+    }
+
+    const requestId = await generateRequestId();
+    const sensitiveFlag = Boolean(isSensitive) || type === 'sensitive_grievance';
+    const effectiveType = sensitiveFlag ? 'sensitive_grievance' : type;
+
+    const requestDoc = await Request.create({
+      requestId,
+      type: effectiveType,
+      title: title.trim(),
+      details,
+      requester: req.user._id,
+      department: department || req.user.department || '',
+      amount: Number(amount) || 0,
+      isSensitive: sensitiveFlag,
+      risk,
+      status: 'submitted',
+    });
+
+    let chainResult;
+    try {
+      chainResult = await buildApprovalChainForRequest(requestDoc, req.user);
+    } catch (chainError) {
+      await Request.findByIdAndDelete(requestDoc._id);
+      if (chainError instanceof WorkflowError) {
+        return res.status(chainError.statusCode).json({
+          success: false,
+          message: chainError.message,
+        });
+      }
+      throw chainError;
+    }
+
+    const { rule, steps } = chainResult;
+
+    await logAudit(req, 'REQUEST_SUBMITTED', 'Request', requestDoc._id, {
+      requestId: requestDoc.requestId,
+      type: requestDoc.type,
+      ruleName: rule.name,
+      chainLength: steps.length,
+    });
+
+    if (steps[0]?.approver) {
+      await notify(steps[0].approver, {
+        title: `Approval Required: ${requestDoc.requestId}`,
+        message: `${req.user.name} submitted '${requestDoc.title}' (${steps[0].stepLabel} step).`,
+        type: 'system',
+        link: `/requests/${requestDoc._id}`,
+        sendEmailAlert: true,
+      });
+    }
+
+    const [populatedRequest, populatedSteps] = await Promise.all([
+      Request.findById(requestDoc._id).populate('requester', 'name email role designation department'),
+      ApprovalStep.find({ request: requestDoc._id })
+        .populate('approver', 'name email role designation department')
+        .populate('originalApprover', 'name email role designation')
+        .sort({ order: 1 }),
+    ]);
+
+    res.status(201).json({
+      success: true,
+      data: {
+        request: populatedRequest,
+        steps: populatedSteps,
+      },
+      message: `Request ${requestDoc.requestId} submitted and routed through ${rule.name}`,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Get requests scoped by role and sensitivity
+// @route   GET /api/requests
+// @access  Private (requests.viewOwn / approvals.view)
+export const getRequests = async (req, res, next) => {
+  try {
+    if (req.user.role === 'admin') {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: System Admin cannot access request or grievance content',
+      });
+    }
+
+    const { status, type, mine } = req.query;
+    const query = {};
+
+    if (status) query.status = status;
+    if (type) query.type = type;
+
+    if (mine === 'true' || !['principal', 'dean', 'office', 'hod'].includes(req.user.role)) {
+      query.requester = req.user._id;
+    } else if (req.user.role === 'hod') {
+      query.$or = [
+        { requester: req.user._id },
+        { department: req.user.department, isSensitive: { $ne: true } },
+      ];
+    } else {
+      query.$or = [{ requester: req.user._id }, { isSensitive: { $ne: true } }];
+    }
+
+    const requests = await Request.find(query)
+      .populate('requester', 'name email role designation department')
+      .sort({ createdAt: -1 })
+      .limit(100);
+
+    res.json({
+      success: true,
+      data: requests,
+      message: 'Requests retrieved',
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Get single request with its approval chain
+// @route   GET /api/requests/:id
+// @access  Private
+export const getRequestById = async (req, res, next) => {
+  try {
+    const requestDoc = await Request.findById(req.params.id).populate(
+      'requester',
+      'name email role designation department'
+    );
+
+    if (!requestDoc) {
+      return res.status(404).json({ success: false, message: 'Request not found' });
+    }
+
+    const steps = await ApprovalStep.find({ request: requestDoc._id })
+      .populate('approver', 'name email role designation department')
+      .populate('originalApprover', 'name email role designation')
+      .populate('decidedBy', 'name email role designation')
+      .sort({ order: 1 });
+
+    if (!canViewRequest(req.user, requestDoc, steps)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: You are not authorized to view this request',
+      });
+    }
+
+    res.json({
+      success: true,
+      data: {
+        request: requestDoc,
+        steps,
+      },
+      message: 'Request details retrieved',
+    });
+  } catch (error) {
+    next(error);
+  }
+};

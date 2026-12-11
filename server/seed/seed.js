@@ -25,12 +25,19 @@ import EventRegistration from '../models/EventRegistration.js';
 import Notification from '../models/Notification.js';
 import AuditLog from '../models/AuditLog.js';
 import TimetableImage from '../models/TimetableImage.js';
+import Request from '../models/Request.js';
+import ApprovalStep from '../models/ApprovalStep.js';
+import WorkflowRule from '../models/WorkflowRule.js';
+import Policy from '../models/Policy.js';
+import Committee from '../models/Committee.js';
+import Delegation from '../models/Delegation.js';
 
 import File from '../models/File.js';
 
 import { extractKeywords } from '../services/matchingService.js';
 import { generateVisitorPassCode } from '../services/attendanceCrypto.js';
 import { calculateSlaDueAt } from '../services/slaCron.js';
+import { DEFAULT_WORKFLOW_RULES } from '../workflows/defaultRules.js';
 
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/smart_campus';
 
@@ -78,6 +85,12 @@ const seedDatabase = async () => {
       AuditLog.deleteMany(),
       File.deleteMany(),
       TimetableImage.deleteMany(),
+      Request.deleteMany(),
+      ApprovalStep.deleteMany(),
+      WorkflowRule.deleteMany(),
+      Policy.deleteMany(),
+      Committee.deleteMany(),
+      Delegation.deleteMany(),
     ]);
 
     console.log('[Seed] Database wiped. Seeding new initial data...');
@@ -1229,6 +1242,24 @@ const seedDatabase = async () => {
       },
     ]);
     console.log('[Seed] Sample audit log entries seeded.');
+
+    // 11. WORKFLOW RULES & COMMITTEES (Deterministic Approval Engine)
+    await WorkflowRule.insertMany(
+      DEFAULT_WORKFLOW_RULES.map((rule) => ({
+        ...rule,
+        updatedBy: admin._id,
+      }))
+    );
+
+    await Committee.create({
+      name: 'Grievance Committee',
+      slug: 'grievance',
+      description: 'Institutional committee handling academic & sensitive grievances.',
+      chair: dean._id,
+      members: [dean._id, faculty2._id],
+      isActive: true,
+    });
+    console.log('[Seed] Deterministic WorkflowRules (8 chains) & Grievance Committee seeded.');
 
     console.log('\n============================================================');
     console.log('PEERPULSE: DATABASE SEEDING COMPLETED!');

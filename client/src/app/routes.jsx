@@ -20,9 +20,13 @@ import Profile from '../pages/shared/Profile';
 import NotificationsPage from '../pages/shared/NotificationsPage';
 import GlobalSearchPage from '../pages/shared/GlobalSearchPage';
 
-// Approvals, Insights & Admin Workflow Views
+// Requests, Approvals, Insights & Admin Workflow Views
+import NewRequestPage from '../features/requests/NewRequestPage';
+import MyRequestsPage from '../features/requests/MyRequestsPage';
+import RequestDetailPage from '../features/requests/RequestDetailPage';
 import ApprovalsView from '../features/approvals/ApprovalsView';
 import InsightsView from '../features/insights/InsightsView';
+import ApprovalRulesPage from '../features/admin/ApprovalRulesPage';
 import AdminWorkflowPlaceholder from '../features/admin/AdminWorkflowPlaceholder';
 
 // Rooms & Timetable
@@ -97,6 +101,11 @@ const AppRoutes = () => (
       <Route path="/notifications" element={guard('/notifications', <NotificationsPage />)} />
       <Route path="/search" element={guard('/search', <GlobalSearchPage />)} />
 
+      {/* Unified Requests */}
+      <Route path="/requests/new" element={guard('/requests/new', <NewRequestPage />)} />
+      <Route path="/requests/mine" element={guard('/requests/mine', <MyRequestsPage />)} />
+      <Route path="/requests/:id" element={guard('/requests/:id', <RequestDetailPage />)} />
+
       {/* Approvals */}
       <Route path="/approvals/pending" element={guard('/approvals/pending', <ApprovalsView mode="pending" />)} />
       <Route path="/approvals/history" element={guard('/approvals/history', <ApprovalsView mode="history" />)} />
@@ -147,7 +156,7 @@ const AppRoutes = () => (
 
       {/* Administration */}
       <Route path="/admin/users" element={guard('/admin/users', <UserManagement />)} />
-      <Route path="/admin/approval-rules" element={guard('/admin/approval-rules', <AdminWorkflowPlaceholder section="rules" />)} />
+      <Route path="/admin/approval-rules" element={guard('/admin/approval-rules', <ApprovalRulesPage />)} />
       <Route path="/admin/policies" element={guard('/admin/policies', <AdminWorkflowPlaceholder section="policies" />)} />
       <Route path="/admin/audit-logs" element={guard('/admin/audit-logs', <AuditLogs />)} />
     </Route>
