@@ -1,5 +1,6 @@
 import Visitor from '../models/Visitor.js';
 import User from '../models/User.js';
+import Request from '../models/Request.js';
 import { logAudit } from '../middleware/audit.js';
 import { notify } from '../services/notificationService.js';
 import { generateVisitorPassCode } from '../services/attendanceCrypto.js';
@@ -19,7 +20,25 @@ export const registerVisitor = async (req, res, next) => {
       idProofType,
       idProofNumber,
       expectedDate,
+      eventRequestId,
     } = req.body;
+
+    let finalPurpose = purpose;
+    if (eventRequestId) {
+      const eventReq = await Request.findById(eventRequestId);
+      if (
+        !eventReq ||
+        eventReq.type !== 'student_event' ||
+        eventReq.status !== 'approved' ||
+        !eventReq.executionResult?.guestPassesEnabled
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: 'Guest visitor passes can only be issued for approved Student Event requests',
+        });
+      }
+      finalPurpose = purpose || `Event Guest (${eventReq.requestId}): ${eventReq.title}`;
+    }
 
     const passCode = generateVisitorPassCode();
     const isPreRegistered = req.user.role !== 'security';
@@ -28,7 +47,7 @@ export const registerVisitor = async (req, res, next) => {
       name,
       phone,
       email: email || '',
-      purpose,
+      purpose: finalPurpose,
       personToMeet,
       idProofType: idProofType || 'National ID',
       idProofNumber: idProofNumber || 'TEMP-ID',

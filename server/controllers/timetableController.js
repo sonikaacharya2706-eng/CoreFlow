@@ -2,7 +2,7 @@ import Timetable from '../models/Timetable.js';
 import Classroom from '../models/Classroom.js';
 import User from '../models/User.js';
 import { logAudit } from '../middleware/audit.js';
-import { getIO } from '../services/socket.js';
+import { emitToUsers } from '../services/socket.js';
 import { timeToMinutes } from './classroomController.js';
 
 // Helper: check clash between two time intervals (exported for unit tests & internal controllers)
@@ -167,11 +167,11 @@ export const createTimetableEntry = async (req, res, next) => {
       time: `${startTime}-${endTime}`,
     });
 
-    // Realtime update
-    const io = getIO();
-    if (io) {
-      io.emit('room:status-changed', { reason: 'timetable_created', timetable: populated });
-    }
+    // Scoped realtime update to assigned faculty and creator
+    emitToUsers([faculty, req.user._id], 'room:status-changed', {
+      reason: 'timetable_created',
+      timetable: populated,
+    });
 
     res.status(201).json({
       success: true,
@@ -261,10 +261,10 @@ export const updateTimetableEntry = async (req, res, next) => {
 
     await logAudit(req, 'UPDATE_TIMETABLE', 'Timetable', id, req.body);
 
-    const io = getIO();
-    if (io) {
-      io.emit('room:status-changed', { reason: 'timetable_updated', timetable: updated });
-    }
+    emitToUsers([updated.faculty?._id || updated.faculty, req.user._id], 'room:status-changed', {
+      reason: 'timetable_updated',
+      timetable: updated,
+    });
 
     res.json({
       success: true,
@@ -301,10 +301,10 @@ export const deleteTimetableEntry = async (req, res, next) => {
 
     await logAudit(req, 'DELETE_TIMETABLE', 'Timetable', id, { subject: entry.subject });
 
-    const io = getIO();
-    if (io) {
-      io.emit('room:status-changed', { reason: 'timetable_deleted', id });
-    }
+    emitToUsers([entry.faculty, req.user._id], 'room:status-changed', {
+      reason: 'timetable_deleted',
+      id,
+    });
 
     res.json({
       success: true,

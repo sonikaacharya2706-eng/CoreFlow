@@ -6,6 +6,7 @@ import {
   decideApprovalStep,
   WorkflowError,
 } from '../workflows/approvalEngine.js';
+import { executePostStepSideEffects } from '../services/requestExecutionService.js';
 import { getOverdueRequestsList, runMonitorJob } from '../agents/monitor.js';
 import { notify } from '../services/notificationService.js';
 import { logAudit } from '../middleware/audit.js';
@@ -106,6 +107,18 @@ export const decideStep = async (req, res, next) => {
 
     const { request: reqDoc, step, nextStep, isFinalApproval } = result;
 
+    // Section 9 Post-Step / Post-Final-Approval Module Hooks
+    let executionResult = null;
+    if (decision === 'approved') {
+      executionResult = await executePostStepSideEffects({
+        requestDoc: reqDoc,
+        step,
+        nextStep,
+        isFinalApproval,
+        actor: req.user,
+      });
+    }
+
     const derivedOverrideReason =
       overrideReason ||
       (reqDoc.agentSuggestion?.requiresManualHandling
@@ -173,6 +186,7 @@ export const decideStep = async (req, res, next) => {
         step,
         steps: updatedSteps,
         isFinalApproval,
+        executionResult: executionResult || reqDoc.executionResult || null,
       },
       message:
         decision === 'rejected'

@@ -85,3 +85,18 @@ export const initSocket = (httpServer) => {
 export const getIO = () => {
   return io;
 };
+
+/**
+ * Emit a Socket.IO event strictly to the specified user IDs (`user:<id>` rooms),
+ * never broadcasting globally to all connected sockets (Section 9).
+ */
+export const emitToUsers = (userIds, eventName, payload) => {
+  if (!io) return 0;
+  const ids = Array.isArray(userIds) ? userIds : [userIds];
+  const uniqueIds = [...new Set(ids.filter(Boolean).map((id) => id.toString()))];
+
+  for (const uid of uniqueIds) {
+    io.to(`user:${uid}`).emit(eventName, payload);
+  }
+  return uniqueIds.length;
+};

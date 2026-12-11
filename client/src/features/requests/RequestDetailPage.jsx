@@ -262,6 +262,34 @@ const RequestDetailPage = () => {
                     </span>
                   </div>
                 )}
+                {requestDoc.executionResult?.executed && (
+                  <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-1.5">
+                    <div className="font-semibold text-emerald-800 dark:text-emerald-300">
+                      Post-Approval Module Actions Executed
+                    </div>
+                    <div className="flex flex-wrap gap-3 text-xs text-emerald-700 dark:text-emerald-300">
+                      {requestDoc.executionResult.roomBookingId && (
+                        <span>Room Booking Confirmed</span>
+                      )}
+                      {requestDoc.executionResult.eventId && (
+                        <Link
+                          to={`/m5/events/${requestDoc.executionResult.eventId}`}
+                          className="underline font-medium"
+                        >
+                          View Published Event
+                        </Link>
+                      )}
+                      {requestDoc.executionResult.guestPassesEnabled && (
+                        <Link
+                          to={`/m3/visitors/register?eventRequestId=${requestDoc._id}`}
+                          className="underline font-medium"
+                        >
+                          Issue Event Guest Visitor Pass
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+                )}
                 {requestDoc.agentSuggestion?.classification && (
                   <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                     <span>

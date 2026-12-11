@@ -11,6 +11,7 @@ import {
   analyzeRequestPreview,
   orchestrateRequestSubmission,
 } from '../agents/orchestrator.js';
+import { checkEventRoomAvailability } from '../services/requestExecutionService.js';
 import { notify } from '../services/notificationService.js';
 import { logAudit } from '../middleware/audit.js';
 
@@ -207,6 +208,27 @@ export const createRequest = async (req, res, next) => {
       ...(rawText && !details?.description ? { description: rawText.trim() } : {}),
     };
 
+    // Section 9 Hook: Check room/timetable clash before queueing event or room requests
+    if (['student_event', 'room_booking'].includes(initialType)) {
+      try {
+        const availability = await checkEventRoomAvailability({
+          type: initialType,
+          details: mergedDetails,
+        });
+        if (availability?.classroom?._id && !mergedDetails.classroomId) {
+          mergedDetails.classroomId = availability.classroom._id;
+        }
+      } catch (clashErr) {
+        if (clashErr instanceof WorkflowError) {
+          return res.status(clashErr.statusCode).json({
+            success: false,
+            message: clashErr.message,
+          });
+        }
+        throw clashErr;
+      }
+    }
+
     const requestDoc = await Request.create({
       requestId,
       type: initialType,
@@ -318,15 +340,43 @@ export const getRequests = async (req, res, next) => {
     if (status) query.status = status;
     if (type) query.type = type;
 
-    if (mine === 'true' || !['principal', 'dean', 'office', 'hod'].includes(req.user.role)) {
+    // Resolve requests where current user is directly assigned (supports committee & management)
+    let assignedRequestIds = [];
+    if (mine !== 'true') {
+      const assignedSteps = await ApprovalStep.find({
+        $or: [{ approver: req.user._id }, { originalApprover: req.user._id }],
+      }).select('request');
+      assignedRequestIds = (assignedSteps || []).map((s) => s.request).filter(Boolean);
+    }
+
+    if (mine === 'true') {
       query.requester = req.user._id;
-    } else if (req.user.role === 'hod') {
+    } else if (req.user.role === 'principal') {
+      // Principal sees institution-wide non-sensitive requests, plus sensitive cases explicitly assigned
       query.$or = [
         { requester: req.user._id },
+        { _id: { $in: assignedRequestIds } },
+        { isSensitive: { $ne: true } },
+      ];
+    } else if (req.user.role === 'hod') {
+      // HOD sees own department non-sensitive requests + own + explicitly assigned cases
+      query.$or = [
+        { requester: req.user._id },
+        { _id: { $in: assignedRequestIds } },
         { department: req.user.department, isSensitive: { $ne: true } },
       ];
+    } else if (['dean', 'office'].includes(req.user.role)) {
+      query.$or = [
+        { requester: req.user._id },
+        { _id: { $in: assignedRequestIds } },
+        { isSensitive: { $ne: true } },
+      ];
     } else {
-      query.$or = [{ requester: req.user._id }, { isSensitive: { $ne: true } }];
+      // Requesters & Management see own submissions and cases routed to them
+      query.$or = [
+        { requester: req.user._id },
+        { _id: { $in: assignedRequestIds } },
+      ];
     }
 
     const requests = await Request.find(query)

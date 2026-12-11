@@ -87,6 +87,8 @@ const NewRequestPage = () => {
   const [location, setLocation] = useState('');
 
   const [coordinators, setCoordinators] = useState([]);
+  const [classrooms, setClassrooms] = useState([]);
+  const [classroomId, setClassroomId] = useState('');
   const [preview, setPreview] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -115,7 +117,16 @@ const NewRequestPage = () => {
         // Non-blocking fallback: backend resolves department faculty automatically
       }
     };
+    const fetchClassrooms = async () => {
+      try {
+        const res = await api.get('/classrooms');
+        setClassrooms(res.data || []);
+      } catch {
+        setClassrooms([]);
+      }
+    };
     fetchCoordinators();
+    fetchClassrooms();
   }, [user?.department]);
 
   useEffect(() => {
@@ -240,6 +251,7 @@ const NewRequestPage = () => {
 
     if (type === 'student_event') {
       details.venue = venue.trim();
+      if (classroomId) details.classroomId = classroomId;
       details.eventDate = eventDate;
       details.startTime = startTime;
       details.endTime = endTime;
@@ -476,8 +488,29 @@ const NewRequestPage = () => {
 
                     <div>
                       <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                        Proposed Venue
+                        Classroom / Venue (Checks Timetable &amp; Booking Clashes)
                       </label>
+                      {classrooms.length > 0 && (
+                        <select
+                          value={classroomId}
+                          onChange={(e) => {
+                            const selectedId = e.target.value;
+                            setClassroomId(selectedId);
+                            const roomObj = classrooms.find((c) => c._id === selectedId);
+                            if (roomObj) {
+                              setVenue(`${roomObj.roomNo} (${roomObj.building})`);
+                            }
+                          }}
+                          className="w-full mb-2 px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                        >
+                          <option value="">-- Custom venue or select campus room --</option>
+                          {classrooms.map((rm) => (
+                            <option key={rm._id} value={rm._id}>
+                              {rm.roomNo} · {rm.building} (Cap {rm.capacity})
+                            </option>
+                          ))}
+                        </select>
+                      )}
                       <input
                         type="text"
                         value={venue}
@@ -554,6 +587,13 @@ const NewRequestPage = () => {
                       placeholder="e.g., 18000"
                       className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                     />
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                      {Number(amount || 0) > 100000
+                        ? 'High-value tier (> ₹100,000): escalates through Principal & Management Trust.'
+                        : Number(amount || 0) > 25000
+                        ? 'Above department limit (₹25,001–₹100,000): includes Office & Principal.'
+                        : 'Within department limit (<= ₹25,000): Faculty -> HOD -> Office.'}
+                    </p>
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">

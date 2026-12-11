@@ -1,10 +1,13 @@
+import mongoose from 'mongoose';
 import LostFoundItem from '../models/LostFoundItem.js';
 import Claim from '../models/Claim.js';
 import User from '../models/User.js';
+import Request from '../models/Request.js';
 import { logAudit } from '../middleware/audit.js';
 import { notify } from '../services/notificationService.js';
 import { extractKeywords, calculateMatchScore } from '../services/matchingService.js';
 import { saveFilesToDB } from '../middleware/upload.js';
+import { orchestrateRequestSubmission } from '../agents/orchestrator.js';
 
 // @desc    Create a lost or found item
 // @route   POST /api/lostfound
@@ -379,10 +382,41 @@ export const createClaim = async (req, res, next) => {
       }
     );
 
+    // Link claim onto unified Lost Item Claim workflow (Security verifies)
+    let linkedRequestId = null;
+    if (Boolean(mongoose.connection?.readyState === 1 && mongoose.connection?.db) || Request.create?.mock) {
+      try {
+        const linkedReq = await Request.create({
+          requestId: `REQ-CLM-${claim._id.toString().slice(-6).toUpperCase()}`,
+          type: 'lost_item_claim',
+          title: `Lost Item Claim: ${item.title}`,
+          details: {
+            claimId: claim._id,
+            itemId: item._id,
+            proofDescription,
+            description: proofDescription,
+          },
+          requester: req.user._id,
+          department: req.user.department || '',
+          status: 'submitted',
+        });
+        await orchestrateRequestSubmission({
+          requestDoc: linkedReq,
+          requester: req.user,
+          rawText: proofDescription,
+          userSelectedType: 'lost_item_claim',
+        });
+        linkedRequestId = linkedReq._id;
+      } catch (linkErr) {
+        console.error('[Claim Request Link Warning]:', linkErr.message);
+      }
+    }
+
     res.status(201).json({
       success: true,
       data: claim,
-      message: 'Claim filed successfully and forwarded for verification',
+      meta: linkedRequestId ? { requestId: linkedRequestId } : undefined,
+      message: 'Claim filed successfully and forwarded to Security for verification',
     });
   } catch (error) {
     next(error);

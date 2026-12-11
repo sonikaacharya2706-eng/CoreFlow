@@ -1,10 +1,13 @@
+import mongoose from 'mongoose';
 import Complaint from '../models/Complaint.js';
 import User from '../models/User.js';
+import Request from '../models/Request.js';
 import { logAudit } from '../middleware/audit.js';
 import { notify } from '../services/notificationService.js';
-import { getIO } from '../services/socket.js';
+import { emitToUsers } from '../services/socket.js';
 import { calculateSlaDueAt } from '../services/slaCron.js';
 import { saveFilesToDB } from '../middleware/upload.js';
+import { orchestrateRequestSubmission } from '../agents/orchestrator.js';
 
 // Status transition order
 const STATUS_ORDER = ['submitted', 'assigned', 'in_progress', 'resolved', 'closed'];
@@ -74,20 +77,48 @@ export const createComplaint = async (req, res, next) => {
 
     // Notify Office coordinators
     const officeStaff = await User.find({ role: 'office', isActive: true }).select('_id');
-    await notify(
-      officeStaff.map((o) => o._id),
-      {
-        title: `New Maintenance Ticket: ${ticketId}`,
-        message: `${req.user.name} reported a ${priority} priority ${category} issue in ${building} ${room}`,
-        type: 'complaint',
-        link: `/m4/complaints/${complaint._id}`,
-      }
-    );
+    const officeIds = officeStaff.map((o) => o._id);
+    await notify(officeIds, {
+      title: `New Maintenance Ticket: ${ticketId}`,
+      message: `${req.user.name} reported a ${priority} priority ${category} issue in ${building} ${room}`,
+      type: 'complaint',
+      link: `/m4/complaints/${complaint._id}`,
+    });
 
-    const io = getIO();
-    if (io) {
-      io.emit('complaint:updated', { ticketId, status: 'submitted' });
+    // Link ticket onto unified Maintenance request flow (Office -> Maintenance -> Requester confirm)
+    if (Boolean(mongoose.connection?.readyState === 1 && mongoose.connection?.db) || Request.create?.mock) {
+      try {
+        const linkedReq = await Request.create({
+          requestId: `REQ-${ticketId}`,
+          type: 'maintenance',
+          title: `[${ticketId}] ${category} issue in ${building} ${room}`,
+          details: {
+            complaintId: complaint._id,
+            ticketId,
+            category,
+            location: `${building} ${room}`.trim(),
+            description,
+          },
+          requester: req.user._id,
+          department: req.user.department || '',
+          risk: priority,
+          status: 'submitted',
+        });
+        await orchestrateRequestSubmission({
+          requestDoc: linkedReq,
+          requester: req.user,
+          rawText: description,
+          userSelectedType: 'maintenance',
+        });
+      } catch (linkErr) {
+        console.error('[Maintenance Request Link Warning]:', linkErr.message);
+      }
     }
+
+    emitToUsers([req.user._id, ...officeIds], 'complaint:updated', {
+      ticketId,
+      status: 'submitted',
+    });
 
     res.status(201).json({
       success: true,
@@ -248,10 +279,11 @@ export const assignComplaint = async (req, res, next) => {
       link: `/m4/complaints/${complaint._id}`,
     });
 
-    const io = getIO();
-    if (io) {
-      io.emit('complaint:updated', { ticketId: complaint.ticketId, status: 'assigned' });
-    }
+    // Notify complainant & assigned technician only
+    emitToUsers([complaint.raisedBy, staff._id, req.user._id], 'complaint:updated', {
+      ticketId: complaint.ticketId,
+      status: 'assigned',
+    });
 
     const populated = await Complaint.findById(complaint._id)
       .populate('raisedBy', 'name email')
@@ -333,10 +365,10 @@ export const updateComplaintStatus = async (req, res, next) => {
       sendEmailAlert: true,
     });
 
-    const io = getIO();
-    if (io) {
-      io.emit('complaint:updated', { ticketId: complaint.ticketId, status });
-    }
+    emitToUsers([complaint.raisedBy, complaint.assignedTo, req.user._id], 'complaint:updated', {
+      ticketId: complaint.ticketId,
+      status,
+    });
 
     const populated = await Complaint.findById(complaint._id)
       .populate('raisedBy', 'name email')
@@ -393,10 +425,10 @@ export const submitFeedback = async (req, res, next) => {
       rating,
     });
 
-    const io = getIO();
-    if (io) {
-      io.emit('complaint:updated', { ticketId: complaint.ticketId, status: 'closed' });
-    }
+    emitToUsers([complaint.raisedBy, complaint.assignedTo], 'complaint:updated', {
+      ticketId: complaint.ticketId,
+      status: 'closed',
+    });
 
     res.json({
       success: true,

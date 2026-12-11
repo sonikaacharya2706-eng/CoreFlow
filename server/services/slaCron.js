@@ -2,7 +2,7 @@ import cron from 'node-cron';
 import Complaint from '../models/Complaint.js';
 import User from '../models/User.js';
 import { notify } from './notificationService.js';
-import { getIO } from './socket.js';
+import { emitToUsers } from './socket.js';
 import { runMonitorJob } from '../agents/monitor.js';
 
 export const calculateSlaDueAt = (priority, fromDate = new Date()) => {
@@ -52,11 +52,12 @@ export const checkSlaBreaches = async () => {
         sendEmailAlert: true,
       });
 
-      // Broadcast update
-      const io = getIO();
-      if (io) {
-        io.emit('complaint:updated', { ticketId: ticket.ticketId, escalated: true });
-      }
+      // Scoped update ONLY to involved parties (never global broadcast)
+      emitToUsers(
+        [...officeIds, ticket.raisedBy?._id || ticket.raisedBy, ticket.assignedTo?._id || ticket.assignedTo],
+        'complaint:updated',
+        { ticketId: ticket.ticketId, escalated: true }
+      );
     }
 
     console.log(`[SLA Cron] Checked overdue complaints: ${overdueTickets.length} ticket(s) escalated.`);

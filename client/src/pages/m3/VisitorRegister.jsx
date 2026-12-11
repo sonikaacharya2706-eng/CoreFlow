@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import api from '../../api/axios';
 import Card from '../../components/common/Card';
@@ -8,6 +9,8 @@ import { useAuthStore } from '../../store/authStore';
 
 const VisitorRegister = () => {
   const user = useAuthStore((state) => state.user);
+  const [searchParams] = useSearchParams();
+  const eventRequestId = searchParams.get('eventRequestId') || '';
 
   const [hosts, setHosts] = useState([]);
   const [createdVisitor, setCreatedVisitor] = useState(null);
@@ -43,7 +46,10 @@ const VisitorRegister = () => {
     e.preventDefault();
     setLoading(true);
     try {
-      const res = await api.post('/visitors', form);
+      const res = await api.post('/visitors', {
+        ...form,
+        ...(eventRequestId ? { eventRequestId } : {}),
+      });
       setCreatedVisitor(res.data);
       toast.success('Visitor pass generated successfully!');
       setForm({

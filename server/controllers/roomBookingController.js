@@ -4,7 +4,7 @@ import Timetable from '../models/Timetable.js';
 import User from '../models/User.js';
 import { logAudit } from '../middleware/audit.js';
 import { notify } from '../services/notificationService.js';
-import { getIO } from '../services/socket.js';
+import { emitToUsers } from '../services/socket.js';
 import { timeToMinutes } from './classroomController.js';
 
 // Helper: check clash
@@ -214,27 +214,25 @@ export const createBooking = async (req, res, next) => {
       time: `${startTime}-${endTime}`,
     });
 
-    // Notify room approvers (HOD / Office)
+    let approverIds = [];
     if (booking.status === 'pending') {
       const approvers = await User.find({
         role: { $in: ['hod', 'office'] },
         isActive: true,
       }).select('_id');
-      await notify(
-        approvers.map((a) => a._id),
-        {
-          title: 'New Room Booking Request',
-          message: `${req.user.name} requested Room ${populated.classroom?.roomNo} for '${purpose}' on ${date} (${startTime}-${endTime})`,
-          type: 'room',
-          link: '/m1/bookings',
-        }
-      );
+      approverIds = approvers.map((a) => a._id);
+      await notify(approverIds, {
+        title: 'New Room Booking Request',
+        message: `${req.user.name} requested Room ${populated.classroom?.roomNo} for '${purpose}' on ${date} (${startTime}-${endTime})`,
+        type: 'room',
+        link: '/m1/bookings',
+      });
     }
 
-    const io = getIO();
-    if (io) {
-      io.emit('room:status-changed', { reason: 'booking_created', booking: populated });
-    }
+    emitToUsers([req.user._id, ...approverIds], 'room:status-changed', {
+      reason: 'booking_created',
+      booking: populated,
+    });
 
     res.status(201).json({
       success: true,
@@ -358,11 +356,11 @@ export const decideBooking = async (req, res, next) => {
       sendEmailAlert: true,
     });
 
-    // Broadcast room status change
-    const io = getIO();
-    if (io) {
-      io.emit('room:status-changed', { reason: `booking_${status}`, booking });
-    }
+    // Notify requester & deciding approver (scoped socket emit, no global broadcast)
+    emitToUsers([booking.requestedBy._id, req.user._id], 'room:status-changed', {
+      reason: `booking_${status}`,
+      booking,
+    });
 
     res.json({
       success: true,
