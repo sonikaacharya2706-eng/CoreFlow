@@ -52,6 +52,20 @@ initSocket(server);
 app.use(
   helmet({
     crossOriginResourcePolicy: { policy: 'cross-origin' },
+    contentSecurityPolicy: {
+      directives: {
+        ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+        'script-src': ["'self'", 'https://accounts.google.com/gsi/client'],
+        'style-src': [
+          "'self'",
+          'https://accounts.google.com/gsi/style',
+          'https:',
+          "'unsafe-inline'",
+        ],
+        'frame-src': ["'self'", 'https://accounts.google.com/gsi/'],
+        'connect-src': ["'self'", 'https://accounts.google.com/gsi/'],
+      },
+    },
   })
 );
 

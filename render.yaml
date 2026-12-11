@@ -19,6 +19,6 @@ services:
       - key: CLIENT_URL
         sync: false
       - key: GOOGLE_CLIENT_ID
-          value: 461404636434-ddoh0he50oq7dutkomgd10uc4c8u5p0l.apps.googleusercontent.com
-        - key: VITE_GOOGLE_CLIENT_ID
-          value: 461404636434-ddoh0he50oq7dutkomgd10uc4c8u5p0l.apps.googleusercontent.com
+        value: 461404636434-ddoh0he50oq7dutkomgd10uc4c8u5p0l.apps.googleusercontent.com
+      - key: VITE_GOOGLE_CLIENT_ID
+        value: 461404636434-ddoh0he50oq7dutkomgd10uc4c8u5p0l.apps.googleusercontent.com

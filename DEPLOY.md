@@ -104,7 +104,11 @@ In this architecture, Render serves both the **Node.js/Express API + Socket.io s
    | `JWT_EXPIRES` | `1d` | Token validity duration |
    | `VITE_API_URL` | `/api` | Relative API path (same origin, eliminates CORS) |
    | `CLIENT_URL` | `https://<your-app-name>.onrender.com` | Your public Render domain |
-   | `GOOGLE_CLIENT_ID` | *(Optional)* `xxxx.apps.googleusercontent.com` | OAuth 2.0 Web Client ID from Google Cloud; must match the authorized JavaScript origin |
+   | `GOOGLE_CLIENT_ID` | `xxxx.apps.googleusercontent.com` | OAuth 2.0 Web Client ID from Google Cloud; must match the authorized JavaScript origin |
+   | `VITE_GOOGLE_CLIENT_ID` | Same client ID | Exposed to the client build to render the Google sign-in button |
+
+   For the current deployment, add `https://coreflow-jxfr.onrender.com` to the OAuth
+   client's **Authorized JavaScript origins** in Google Cloud Console.
    | `SMTP_HOST` | *(Optional)* | Custom SMTP server hostname (if omitted, logs to console) |
    | `SMTP_PORT` | `587` | *(Optional)* SMTP port |
    | `SMTP_USER` | *(Optional)* | *(Optional)* SMTP username |
