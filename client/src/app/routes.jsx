@@ -28,6 +28,9 @@ import ApprovalsView from '../features/approvals/ApprovalsView';
 import InsightsView from '../features/insights/InsightsView';
 import ApprovalRulesPage from '../features/admin/ApprovalRulesPage';
 import AdminWorkflowPlaceholder from '../features/admin/AdminWorkflowPlaceholder';
+import CanteenMenuOrderPage from '../features/canteen/CanteenMenuOrderPage';
+import MyCanteenOrdersPage from '../features/canteen/MyCanteenOrdersPage';
+import CanteenStaffConsolePage from '../features/canteen/CanteenStaffConsolePage';
 
 // Rooms & Timetable
 import RoomStatusBoard from '../pages/m1/RoomStatusBoard';
@@ -153,6 +156,11 @@ const AppRoutes = () => (
       <Route path="/m5/my-events" element={guard('/m5/my-events', <MyEvents />)} />
       <Route path="/m5/events/:id/checkin" element={guard('/m5/events/:id/checkin', <EventCheckin />)} />
       <Route path="/m5/checkin" element={guard('/m5/checkin', <EventCheckin />)} />
+
+      {/* Canteen Ordering */}
+      <Route path="/canteen/menu" element={guard('/canteen/menu', <CanteenMenuOrderPage />)} />
+      <Route path="/canteen/my-orders" element={guard('/canteen/my-orders', <MyCanteenOrdersPage />)} />
+      <Route path="/canteen/manage" element={guard('/canteen/manage', <CanteenStaffConsolePage />)} />
 
       {/* Administration */}
       <Route path="/admin/users" element={guard('/admin/users', <UserManagement />)} />

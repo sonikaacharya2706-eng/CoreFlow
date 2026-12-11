@@ -32,6 +32,9 @@ import Policy from '../models/Policy.js';
 import Committee from '../models/Committee.js';
 import Delegation from '../models/Delegation.js';
 import Department from '../models/Department.js';
+import MenuItem from '../models/MenuItem.js';
+import CanteenOrder from '../models/CanteenOrder.js';
+import Payment from '../models/Payment.js';
 
 import File from '../models/File.js';
 
@@ -40,6 +43,7 @@ import { generateVisitorPassCode } from '../services/attendanceCrypto.js';
 import { calculateSlaDueAt } from '../services/slaCron.js';
 import { DEFAULT_WORKFLOW_RULES } from '../workflows/defaultRules.js';
 import { DEFAULT_POLICIES } from '../workflows/defaultPolicies.js';
+import { DEFAULT_MENU_ITEMS } from '../workflows/defaultMenuItems.js';
 
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/smart_campus';
 
@@ -94,6 +98,9 @@ const seedDatabase = async () => {
       Committee.deleteMany(),
       Delegation.deleteMany(),
       Department.deleteMany(),
+      MenuItem.deleteMany(),
+      CanteenOrder.deleteMany(),
+      Payment.deleteMany(),
     ]);
 
     console.log('[Seed] Database wiped. Seeding new initial data...');
@@ -363,6 +370,30 @@ const seedDatabase = async () => {
       department: 'canteen',
       sector: 'canteen',
       phone: '+91 9000000030',
+    });
+
+    await User.create({
+      name: 'Ramesh Bhandari',
+      email: 'canteen.counter@institution.edu',
+      password: resolveAccountPassword('SEED_PWD_CANTEEN_COUNTER'),
+      role: 'maintenance',
+      designation: 'Counter Staff',
+      reportsTo: canteenManager._id,
+      department: 'canteen',
+      sector: 'canteen',
+      phone: '+91 9000000035',
+    });
+
+    await User.create({
+      name: 'Suresh Gowda',
+      email: 'canteen.kitchen@institution.edu',
+      password: resolveAccountPassword('SEED_PWD_CANTEEN_KITCHEN'),
+      role: 'maintenance',
+      designation: 'Kitchen Staff',
+      reportsTo: canteenManager._id,
+      department: 'canteen',
+      sector: 'canteen',
+      phone: '+91 9000000036',
     });
 
     const maintenanceManager = await User.create({
@@ -1453,7 +1484,14 @@ const seedDatabase = async () => {
       { name: 'Administration', slug: 'administration', sector: 'administration', isOperationalSector: false, head: principal._id, headDesignation: 'Principal', coordinator: registrar._id, coordinatorDesignation: 'Registrar' },
       { name: 'Management', slug: 'management', sector: 'management', isOperationalSector: false, head: management._id, headDesignation: 'Trust Member' },
     ]);
-    console.log('[Seed] Deterministic WorkflowRules, Policies, Grievance Committee & 10 Institutional Departments seeded.');
+
+    await MenuItem.insertMany(
+      DEFAULT_MENU_ITEMS.map((item) => ({
+        ...item,
+        updatedBy: canteenManager._id,
+      }))
+    );
+    console.log('[Seed] Deterministic WorkflowRules, Policies, Grievance Committee, 10 Institutional Departments & Canteen Menu seeded.');
 
     console.log('\n============================================================');
     console.log('PEERPULSE: DATABASE SEEDING COMPLETED!');

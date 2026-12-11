@@ -35,6 +35,7 @@ import fileRoutes from './routes/fileRoutes.js';
 import requestRoutes from './routes/requestRoutes.js';
 import approvalRoutes from './routes/approvalRoutes.js';
 import workflowRuleRoutes from './routes/workflowRuleRoutes.js';
+import canteenRoutes from './routes/canteenRoutes.js';
 
 // Load environment variables
 dotenv.config();
@@ -199,6 +200,7 @@ app.use('/api/events', eventRoutes);
 app.use('/api/requests', requestRoutes);
 app.use('/api/approvals', approvalRoutes);
 app.use('/api/workflow-rules', workflowRuleRoutes);
+app.use('/api/canteen', canteenRoutes);
 
 // Mount File Storage API (MongoDB GridFS / Buffer File storage)
 app.use('/api/files', fileRoutes);

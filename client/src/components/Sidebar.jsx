@@ -22,6 +22,7 @@ import {
   ArrowRightLeft,
   ChevronDown,
   ChevronRight,
+  UtensilsCrossed,
   X,
 } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
@@ -48,6 +49,7 @@ const ICON_MAP = {
   sliders: Sliders,
   fileText: FileText,
   clipboard: ClipboardList,
+  utensils: UtensilsCrossed,
 };
 
 const Sidebar = ({ isOpen, onClose }) => {

@@ -14,6 +14,7 @@ import ApprovalStep from '../models/ApprovalStep.js';
 import WorkflowRule from '../models/WorkflowRule.js';
 import Policy from '../models/Policy.js';
 import Notification from '../models/Notification.js';
+import CanteenOrder from '../models/CanteenOrder.js';
 import {
   normalizeSector,
   resolveDashboardProfile,
@@ -414,22 +415,48 @@ export const buildRoleScopedDashboard = async (user) => {
 
   // 6. Canteen (Manager, Counter Staff, Kitchen Staff) — Scoped ONLY to Canteen sector requests/orders
   else if (['canteen_manager', 'counter_staff', 'kitchen_staff'].includes(dashboardKey)) {
-    const sectorRequests = hasLiveDbOrMock(Request.find)
-      ? await Request.find({
-          $or: [{ sector: 'canteen' }, { department: 'canteen' }, { type: 'canteen_complaint' }],
-          isSensitive: { $ne: true },
-        })
-          .populate('requester', 'name department')
-          .sort({ createdAt: 1 })
-          .limit(10)
-      : [];
+    const [sectorRequests, activeOrders] = await Promise.all([
+      hasLiveDbOrMock(Request.find)
+        ? Request.find({
+            $or: [{ sector: 'canteen' }, { department: 'canteen' }, { type: 'canteen_complaint' }],
+            isSensitive: { $ne: true },
+          })
+            .populate('requester', 'name department')
+            .sort({ createdAt: 1 })
+            .limit(10)
+        : Promise.resolve([]),
+      hasLiveDbOrMock(CanteenOrder.find)
+        ? CanteenOrder.find({
+            status: { $in: ['Placed', 'Accepted', 'Preparing', 'Ready'] },
+          })
+            .populate('user', 'name department')
+            .sort({ createdAt: 1 })
+            .limit(15)
+        : Promise.resolve([]),
+    ]);
 
     const openCanteenItems = (sectorRequests || []).filter((r) =>
       ['submitted', 'in_review', 'escalated'].includes(r.status)
     );
-    myWork.assignedItems = sectorRequests;
+    myWork.assignedItems = [...(activeOrders || []), ...(sectorRequests || [])];
+
+    for (const ord of activeOrders || []) {
+      needsMyAction.push({
+        id: ord._id,
+        kind: 'canteen_order',
+        requestId: ord.token,
+        targetId: ord._id,
+        title: `Order ${ord.token} (₹${ord.total}) · ${ord.status}`,
+        subtitle: `Pickup ${ord.pickupTime} · ${ord.paymentStatus} (${ord.paymentMethod})`,
+        deadline: null,
+        createdAt: ord.createdAt,
+        escalated: false,
+        link: '/canteen/manage',
+      });
+    }
+
     if (dashboardKey !== 'canteen_manager') {
-      // Counter & Kitchen staff see operational canteen requests/orders sorted oldest first
+      // Counter & Kitchen staff see operational canteen requests sorted oldest first
       for (const r of openCanteenItems) {
         if (!needsMyAction.some((a) => String(a.targetId) === String(r._id))) {
           needsMyAction.push({
@@ -450,10 +477,12 @@ export const buildRoleScopedDashboard = async (user) => {
 
     summary = [
       { key: 'needsAction', label: 'Pending Queue', value: needsMyAction.length, tone: 'amber' },
-      { key: 'openCanteen', label: 'Open Canteen Items', value: openCanteenItems.length, tone: 'brand' },
-      { key: 'totalCanteen', label: 'Recent Canteen Activity', value: sectorRequests.length, tone: 'teal' },
+      { key: 'activeOrders', label: 'Active Canteen Orders', value: (activeOrders || []).length, tone: 'emerald' },
+      { key: 'openCanteen', label: 'Open Canteen Requests', value: openCanteenItems.length, tone: 'brand' },
+      { key: 'totalCanteen', label: 'Recent Activity', value: (sectorRequests || []).length + (activeOrders || []).length, tone: 'teal' },
     ];
     stats = {
+      activeCanteenOrders: (activeOrders || []).length,
       openCanteenItems: openCanteenItems.length,
       pendingApprovals: pendingApprovals.length,
     };

@@ -207,6 +207,21 @@ export const APPROVER_ROLES = [
 export const isCommitteeMember = (user) =>
   Boolean(user && Array.isArray(user.committees) && user.committees.length > 0);
 
+export const CANTEEN_STAFF_DESIGNATIONS = [
+  'Canteen Manager',
+  'Counter Staff',
+  'Kitchen Staff',
+  'Canteen Supervisor',
+];
+
+export const isCanteenStaff = (user) => {
+  if (!user) return false;
+  const desig = String(user.designation || '').trim().toLowerCase();
+  if (CANTEEN_STAFF_DESIGNATIONS.some((d) => d.toLowerCase() === desig)) return true;
+  const sector = normalizeSector(user.sector || user.department || '');
+  return sector === 'canteen' && user.role !== 'student';
+};
+
 /**
  * Exact permission matrix aligned with Section 4 & Section 7.
  * System Admin (`admin`) sits outside the approval/grievance chain.
@@ -327,6 +342,11 @@ export const PERMISSIONS = {
   'admin.approvalRules': { roles: ['admin'] },
   'admin.policies': { roles: ['admin'] },
   'admin.auditLogs': { roles: ['admin'] },
+
+  // Canteen Ordering (Authenticated non-admin institutional users order; Canteen staff manage)
+  'canteen.browse': { roles: REQUESTER_ROLES },
+  'canteen.order': { roles: REQUESTER_ROLES },
+  'canteen.manage': { roles: [], allowCanteen: true },
 };
 
 export const ROUTE_PERMISSIONS = {
@@ -385,6 +405,10 @@ export const ROUTE_PERMISSIONS = {
   '/admin/approval-rules': 'admin.approvalRules',
   '/admin/policies': 'admin.policies',
   '/admin/audit-logs': 'admin.auditLogs',
+
+  '/canteen/menu': 'canteen.browse',
+  '/canteen/my-orders': 'canteen.order',
+  '/canteen/manage': 'canteen.manage',
 };
 
 export const hasPermission = (user, permissionKey) => {
@@ -393,6 +417,7 @@ export const hasPermission = (user, permissionKey) => {
   if (!rule) return false;
   if (rule.roles.includes(user.role)) return true;
   if (rule.allowCommittee && isCommitteeMember(user)) return true;
+  if (rule.allowCanteen && isCanteenStaff(user)) return true;
   return false;
 };
 

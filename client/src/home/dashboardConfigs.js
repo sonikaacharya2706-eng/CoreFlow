@@ -18,6 +18,8 @@ export const DASHBOARD_CONFIGS = {
       { label: 'My Attendance', path: '/m3/student/my-attendance', permission: 'attendance.viewOwn' },
       { label: 'Campus Events', path: '/m5/events', permission: 'events.view' },
       { label: 'Lost & Found', path: '/m2/board', permission: 'lostfound.view' },
+      { label: 'Canteen Menu', path: '/canteen/menu', permission: 'canteen.browse' },
+      { label: 'My Orders', path: '/canteen/my-orders', permission: 'canteen.order' },
     ],
   },
   ca: {
@@ -56,6 +58,7 @@ export const DASHBOARD_CONFIGS = {
       { label: 'Pending Approvals', path: '/approvals/pending', permission: 'approvals.view' },
       { label: 'Free Room Finder', path: '/m1/rooms/finder', permission: 'rooms.freeFinder' },
       { label: 'Manage Events', path: '/m5/manage', permission: 'events.manage' },
+      { label: 'Canteen Menu', path: '/canteen/menu', permission: 'canteen.browse' },
     ],
   },
   hod: {
@@ -167,10 +170,11 @@ export const DASHBOARD_CONFIGS = {
   canteen_manager: {
     title: 'Canteen Manager Dashboard',
     variant: 'full',
-    dutySummary: 'Oversee canteen stock/ingredient purchases, menu complaints, and hygiene alerts.',
-    needsActionTitle: 'Needs My Action (Canteen Approvals & Hygiene Alerts)',
+    dutySummary: 'Oversee canteen orders, stock/ingredient purchases, menu complaints, and hygiene alerts.',
+    needsActionTitle: 'Needs My Action (Canteen Orders, Approvals & Hygiene Alerts)',
     myWorkTitle: 'Canteen Queue & Submissions',
     quickLinks: [
+      { label: 'Canteen Console', path: '/canteen/manage', permission: 'canteen.manage' },
       { label: 'Pending Approvals', path: '/approvals/pending', permission: 'approvals.view' },
       { label: 'My Requests', path: '/requests/mine', permission: 'requests.viewOwn' },
     ],
@@ -178,10 +182,11 @@ export const DASHBOARD_CONFIGS = {
   counter_staff: {
     title: 'Canteen Counter Staff Dashboard',
     variant: 'full',
-    dutySummary: 'Track active canteen pickup/pre-order queue and counter service tickets.',
+    dutySummary: 'Track active canteen pickup/pre-order queue, collect cash payments, and issue refunds.',
     needsActionTitle: 'Needs My Action (Counter Queue — Oldest First)',
     myWorkTitle: 'Recent Canteen Orders & Requests',
     quickLinks: [
+      { label: 'Canteen Console', path: '/canteen/manage', permission: 'canteen.manage' },
       { label: 'Pending Queue', path: '/approvals/pending', permission: 'approvals.sector' },
     ],
   },
@@ -192,6 +197,7 @@ export const DASHBOARD_CONFIGS = {
     needsActionTitle: 'Needs My Action (Kitchen Prep Queue — Oldest First)',
     myWorkTitle: 'Active Kitchen Items',
     quickLinks: [
+      { label: 'Canteen Console', path: '/canteen/manage', permission: 'canteen.manage' },
       { label: 'Pending Queue', path: '/approvals/pending', permission: 'approvals.sector' },
     ],
   },

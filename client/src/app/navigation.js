@@ -115,6 +115,27 @@ export const NAV_GROUPS = [
         permission: ROUTE_PERMISSIONS['/m2/board'],
         matchPaths: ['/m2/'],
       },
+      {
+        label: 'Canteen Menu',
+        path: '/canteen/menu',
+        icon: 'utensils',
+        permission: ROUTE_PERMISSIONS['/canteen/menu'],
+        matchPaths: ['/canteen/menu'],
+      },
+      {
+        label: 'My Orders',
+        path: '/canteen/my-orders',
+        icon: 'clipboard',
+        permission: ROUTE_PERMISSIONS['/canteen/my-orders'],
+        matchPaths: ['/canteen/my-orders'],
+      },
+      {
+        label: 'Canteen Console',
+        path: '/canteen/manage',
+        icon: 'utensils',
+        permission: ROUTE_PERMISSIONS['/canteen/manage'],
+        matchPaths: ['/canteen/manage'],
+      },
     ],
   },
   {
