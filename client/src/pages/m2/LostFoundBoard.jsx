@@ -18,6 +18,8 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { format } from 'date-fns';
+import { useAuthStore } from '../../store/authStore';
+import { hasPermission } from '../../app/permissions';
 
 const CATEGORIES = [
   'electronics',
@@ -31,6 +33,7 @@ const CATEGORIES = [
 ];
 
 const LostFoundBoard = () => {
+  const user = useAuthStore((state) => state.user);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -87,11 +90,20 @@ const LostFoundBoard = () => {
           </p>
         </div>
 
-        <Link to="/m2/report">
-          <Button className="gap-2 w-full sm:w-auto">
-            <PlusCircle className="h-4 w-4" /> Report Lost / Found Item
-          </Button>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {hasPermission(user, 'lostfound.moderate') && (
+            <Link to="/m2/moderation">
+              <Button variant="outline" className="gap-2 w-full sm:w-auto">
+                <ShieldCheck className="h-4 w-4" /> Claims &amp; Moderation
+              </Button>
+            </Link>
+          )}
+          <Link to="/m2/report">
+            <Button className="gap-2 w-full sm:w-auto">
+              <PlusCircle className="h-4 w-4" /> Report Lost / Found Item
+            </Button>
+          </Link>
+        </div>
       </div>
 
       {/* Filter Controls */}

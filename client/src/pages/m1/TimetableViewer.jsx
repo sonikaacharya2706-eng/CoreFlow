@@ -7,6 +7,7 @@ import Modal from '../../components/common/Modal';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import EmptyState from '../../components/common/EmptyState';
 import { useAuthStore } from '../../store/authStore';
+import { hasPermission } from '../../app/permissions';
 import {
   BookOpen,
   Calendar,
@@ -28,7 +29,7 @@ const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
 
 const TimetableViewer = () => {
   const user = useAuthStore((state) => state.user);
-  const isFacultyOrAdmin = user?.role === 'faculty' || user?.role === 'admin';
+  const isFacultyOrAdmin = hasPermission(user, 'timetable.manage');
 
   const [activeTab, setActiveTab] = useState('grid'); // 'grid' | 'images'
   const [entries, setEntries] = useState([]);

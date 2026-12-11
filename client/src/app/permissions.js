@@ -228,10 +228,21 @@ export const PERMISSIONS = {
 };
 
 export const ROUTE_PERMISSIONS = {
+  '/home': 'home.view',
   '/dashboard': 'home.view',
   '/profile': 'profile.view',
   '/notifications': 'notifications.view',
   '/search': 'search.view',
+
+  '/requests/new': 'requests.submit',
+  '/requests/mine': 'requests.viewOwn',
+
+  '/approvals/pending': 'approvals.view',
+  '/approvals/history': 'approvals.view',
+  '/approvals/delegation': 'approvals.delegate',
+
+  '/insights/department': 'insights.department',
+  '/insights/institution': 'insights.institution',
 
   '/m1/rooms/status': 'rooms.statusBoard',
   '/m1/rooms/finder': 'rooms.freeFinder',
@@ -268,6 +279,8 @@ export const ROUTE_PERMISSIONS = {
   '/m5/checkin': 'events.checkin',
 
   '/admin/users': 'admin.users',
+  '/admin/approval-rules': 'admin.approvalRules',
+  '/admin/policies': 'admin.policies',
   '/admin/audit-logs': 'admin.auditLogs',
 };
 

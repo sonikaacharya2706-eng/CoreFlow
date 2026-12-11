@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { useAuthStore } from '../../store/authStore';
+import { hasPermission } from '../../app/permissions';
 
 const CATEGORIES = [
   'academic',
@@ -97,7 +98,17 @@ const EventCalendarList = () => {
             </button>
           </div>
 
-          {['faculty', 'admin'].includes(user?.role) && (
+          {hasPermission(user, 'events.register') && (
+            <Link to="/m5/my-events">
+              <Button size="sm" variant="outline">My Registrations</Button>
+            </Link>
+          )}
+          {hasPermission(user, 'events.checkin') && (
+            <Link to="/m5/checkin">
+              <Button size="sm" variant="outline">Check-in QR</Button>
+            </Link>
+          )}
+          {hasPermission(user, 'events.manage') && (
             <Link to="/m5/manage">
               <Button size="sm" className="gap-1.5">
                 <Plus className="h-4 w-4" /> Create Event

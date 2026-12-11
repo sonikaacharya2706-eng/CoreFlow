@@ -1,5 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { useAuthStore } from '../../store/authStore';
+import { hasPermission } from '../../app/permissions';
 import api from '../../api/axios';
 import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
@@ -19,6 +22,7 @@ import {
 import { useSocket } from '../../hooks/useSocket';
 
 const RoomStatusBoard = () => {
+  const user = useAuthStore((state) => state.user);
   const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
   const [simulatedTime, setSimulatedTime] = useState('');
@@ -111,7 +115,17 @@ const RoomStatusBoard = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {hasPermission(user, 'rooms.freeFinder') && (
+            <Link to="/m1/rooms/finder">
+              <Button variant="outline" size="sm">Free Room Finder</Button>
+            </Link>
+          )}
+          {hasPermission(user, 'rooms.book') && (
+            <Link to="/m1/bookings">
+              <Button variant="outline" size="sm">Room Bookings</Button>
+            </Link>
+          )}
           <Button
             variant="outline"
             size="sm"

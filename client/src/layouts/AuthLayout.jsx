@@ -1,6 +1,6 @@
 import React from 'react';
 import { Outlet, Link } from 'react-router-dom';
-import { GraduationCap } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 
 const AuthLayout = () => {
   return (
@@ -8,10 +8,10 @@ const AuthLayout = () => {
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
         <Link to="/" className="inline-flex items-center gap-2 mb-4 group">
           <div className="h-10 w-10 rounded-xl bg-gradient-to-tr from-brand-600 to-teal-400 flex items-center justify-center text-white shadow-lg group-hover:scale-105 transition-transform">
-            <GraduationCap className="h-6 w-6" />
+            <ShieldCheck className="h-6 w-6" />
           </div>
           <span className="text-xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">
-            Smart Campus
+            PeerPulse
           </span>
         </Link>
       </div>

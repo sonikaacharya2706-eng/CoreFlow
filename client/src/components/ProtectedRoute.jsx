@@ -35,7 +35,7 @@ const ProtectedRoute = ({ children, allowedRoles, permission }) => {
         <p className="text-sm text-slate-600 dark:text-slate-400 max-w-md mb-6">
           Your role (<span className="font-semibold text-rose-600 dark:text-rose-400 capitalize">{user.role}</span>) does not have permission to view this page. Please return to your home portal or contact your system administrator.
         </p>
-        <Button onClick={() => (window.location.href = '/dashboard')} variant="primary">
+        <Button onClick={() => (window.location.href = '/home')} variant="primary">
           Back to Home
         </Button>
       </div>

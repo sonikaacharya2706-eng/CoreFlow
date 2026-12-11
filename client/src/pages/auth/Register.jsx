@@ -57,7 +57,7 @@ const Register = () => {
           setLoading(false);
           if (res.success) {
             toast.success(`Google verified! Welcome ${res.user.name}`);
-            navigate('/dashboard');
+            navigate('/home', { replace: true });
           } else {
             toast.error(res.message || 'Google sign-in failed');
           }
@@ -107,7 +107,7 @@ const Register = () => {
 
     if (result.success) {
       toast.success('Registration successful! Welcome to PeerPulse.');
-      navigate('/dashboard');
+      navigate('/home', { replace: true });
     } else {
       toast.error(result.message || 'Registration failed');
     }
@@ -120,7 +120,7 @@ const Register = () => {
           Student Registration
         </h2>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          Create your student account on the PeerPulse Institutional Portal
+          Public registration creates student accounts only. Staff accounts are provisioned by the System Administrator.
         </p>
       </div>
 
