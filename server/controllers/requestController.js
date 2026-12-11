@@ -149,7 +149,10 @@ export const analyzeRequest = async (req, res, next) => {
       details = {},
       amount = 0,
       isSensitive = false,
+      sector = '',
+      department = '',
       simulateAiFailure = false,
+      simulateDepartmentFailure = false,
     } = req.body;
 
     const result = await analyzeRequestPreview(
@@ -160,9 +163,14 @@ export const analyzeRequest = async (req, res, next) => {
         details,
         amount,
         isSensitive,
+        sector,
+        department: department || req.user?.department || '',
         knownNames: [req.user?.name].filter(Boolean),
       },
-      { forceAiFailure: Boolean(simulateAiFailure) }
+      {
+        forceAiFailure: Boolean(simulateAiFailure),
+        forceDepartmentError: Boolean(simulateDepartmentFailure),
+      }
     );
 
     res.json({
@@ -246,7 +254,7 @@ export const createRequest = async (req, res, next) => {
     }
 
     const effectiveDept = department || req.user.department || '';
-    const effectiveSector = sector || normalizeSector(effectiveDept);
+    const explicitSector = sector ? normalizeSector(sector) : '';
 
     const requestDoc = await Request.create({
       requestId,
@@ -255,7 +263,7 @@ export const createRequest = async (req, res, next) => {
       details: mergedDetails,
       requester: req.user._id,
       department: effectiveDept,
-      sector: effectiveSector,
+      sector: explicitSector,
       subType,
       amount: Number(amount) || 0,
       isSensitive: sensitiveFlag,
@@ -300,6 +308,8 @@ export const createRequest = async (req, res, next) => {
       {
         requestId: requestDoc.requestId,
         type: requestDoc.type,
+        targetSector: pipelineResult.targetSector,
+        departmentAgent: pipelineResult.departmentAgent?.agentName || '',
         ruleName: rule.name,
         chainLength: steps.length,
         requiresManualHandling: pipelineResult.requiresManualHandling,

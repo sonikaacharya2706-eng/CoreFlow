@@ -94,3 +94,19 @@ export const runMonitorJob = async (options = {}) => {
     ...(errorMessage ? { error: errorMessage } : {}),
   };
 };
+
+/**
+ * Compute initial deadline watch state for a freshly routed request (Coordinator -> Monitor handoff).
+ */
+export const buildDeadlineMonitorState = (requestDoc, steps = []) => {
+  const firstStep = (steps || []).find((s) => s.order === 1) || steps[0] || null;
+  const deadline = firstStep?.deadline || requestDoc?.deadline || null;
+
+  return {
+    watchStatus: deadline ? 'scheduled' : 'unscheduled',
+    activeStepOrder: requestDoc?.currentStepOrder || 1,
+    activeStepLabel: firstStep?.stepLabel || '',
+    deadlineAt: deadline,
+    slaCronIntervalMinutes: 15,
+  };
+};
