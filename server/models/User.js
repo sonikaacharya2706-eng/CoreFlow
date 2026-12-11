@@ -60,6 +60,27 @@ const userSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    sector: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      default: '',
+    },
+    assignedClass: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    section: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      default: '',
+    },
+    assignedStudents: {
+      type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+      default: [],
+    },
     year: {
       type: Number,
       min: 1,

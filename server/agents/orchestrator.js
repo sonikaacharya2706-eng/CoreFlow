@@ -14,7 +14,17 @@ export { redactPII, redactObjectPII };
  * Never mutates the database and obeys all PII / sensitive grievance bypass rules.
  */
 export const analyzeRequestPreview = async (
-  { rawText = '', title = '', type = '', details = {}, amount = 0, isSensitive = false, knownNames = [] },
+  {
+    rawText = '',
+    title = '',
+    type = '',
+    details = {},
+    amount = 0,
+    isSensitive = false,
+    sector = '',
+    department = '',
+    knownNames = [],
+  },
   options = {}
 ) => {
   const classification = await classifyRequest(
@@ -46,7 +56,7 @@ export const analyzeRequestPreview = async (
     const dbRules = await WorkflowRule.find({ isActive: true }).sort({ priority: 1 });
     suggestedRule = matchWorkflowRule(
       effectiveType,
-      { amount: effectiveAmount, isSensitive: effectiveSensitive },
+      { amount: effectiveAmount, isSensitive: effectiveSensitive, sector, department },
       dbRules && dbRules.length > 0 ? dbRules : DEFAULT_WORKFLOW_RULES
     );
   } catch {

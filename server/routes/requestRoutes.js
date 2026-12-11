@@ -10,7 +10,7 @@ import {
 } from '../controllers/requestController.js';
 import { REQUEST_TYPES } from '../models/Request.js';
 import { protect } from '../middleware/auth.js';
-import { authorizePermission } from '../middleware/rbac.js';
+import { authorizePermission, attachHierarchyScope } from '../middleware/rbac.js';
 import { validate } from '../middleware/validate.js';
 
 const router = express.Router();
@@ -23,7 +23,11 @@ router.post('/analyze', authorizePermission('requests.submit'), analyzeRequest);
 
 router
   .route('/')
-  .get(authorizePermission('requests.viewOwn', 'approvals.view'), getRequests)
+  .get(
+    authorizePermission('requests.viewOwn', 'approvals.view', 'approvals.sector'),
+    attachHierarchyScope,
+    getRequests
+  )
   .post(
     authorizePermission('requests.submit'),
     [
@@ -42,6 +46,11 @@ router
     createRequest
   );
 
-router.get('/:id', authorizePermission('requests.viewOwn', 'approvals.view', 'tasks.viewAssigned'), getRequestById);
+router.get(
+  '/:id',
+  authorizePermission('requests.viewOwn', 'approvals.view', 'approvals.sector', 'tasks.viewAssigned'),
+  attachHierarchyScope,
+  getRequestById
+);
 
 export default router;

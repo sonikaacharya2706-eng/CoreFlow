@@ -17,10 +17,54 @@ export const ROLES = [
   'admin',
 ];
 
+export const INSTITUTIONAL_DEPARTMENTS = [
+  { slug: 'education', name: 'Education', sector: 'education', isOperationalSector: true },
+  { slug: 'canteen', name: 'Canteen', sector: 'canteen', isOperationalSector: true },
+  { slug: 'office', name: 'Office', sector: 'office', isOperationalSector: true },
+  { slug: 'security', name: 'Security', sector: 'security', isOperationalSector: true },
+  { slug: 'placement', name: 'Placement', sector: 'placement', isOperationalSector: true },
+  { slug: 'library', name: 'Library', sector: 'library', isOperationalSector: true },
+  { slug: 'hostel', name: 'Hostel', sector: 'hostel', isOperationalSector: true },
+  { slug: 'maintenance', name: 'Maintenance', sector: 'maintenance', isOperationalSector: true },
+  { slug: 'administration', name: 'Administration', sector: 'administration', isOperationalSector: false },
+  { slug: 'management', name: 'Management', sector: 'management', isOperationalSector: false },
+];
+
+export const DEPARTMENT_SLUGS = INSTITUTIONAL_DEPARTMENTS.map((d) => d.slug);
+
+export const MENTOR_DESIGNATIONS = ['CA', 'Class Advisor', 'TG', 'Teacher Guardian'];
+
+export const DEPARTMENT_HEAD_DESIGNATIONS = [
+  'HOD',
+  'Head of Department',
+  'TPO',
+  'Chief Warden',
+  'Chief Librarian',
+  'Canteen Manager',
+  'Maintenance Manager',
+  'Registrar',
+  'Administrative Officer',
+  'Security In-charge',
+];
+
+export const SECTOR_APPROVER_DESIGNATIONS = [
+  ...MENTOR_DESIGNATIONS,
+  ...DEPARTMENT_HEAD_DESIGNATIONS,
+  'Resident Warden',
+  'Hostel Warden',
+  'Hostel Supervisor',
+  'Library Assistant',
+  'Placement Coordinator',
+  'Canteen Supervisor',
+  'Maintenance Supervisor',
+  'Gate Security',
+  'Office Assistant',
+];
+
 export const ROLE_METADATA = {
   management: {
     label: 'Management',
-    designations: ['Trust Member'],
+    designations: ['Trust Member', 'Chairman', 'Management Representative'],
     defaultDesignation: 'Trust Member',
   },
   principal: {
@@ -35,23 +79,41 @@ export const ROLE_METADATA = {
   },
   hod: {
     label: 'HOD',
-    designations: ['Head of Department'],
+    designations: [
+      'Head of Department',
+      'HOD',
+      'TPO',
+      'Chief Warden',
+      'Chief Librarian',
+      'Canteen Manager',
+      'Maintenance Manager',
+    ],
     defaultDesignation: 'Head of Department',
   },
   faculty: {
     label: 'Faculty',
-    designations: ['Professor', 'Associate Professor', 'Assistant Professor'],
+    designations: [
+      'Professor',
+      'Associate Professor',
+      'Assistant Professor',
+      'CA',
+      'Class Advisor',
+      'TG',
+      'Teacher Guardian',
+      'Placement Coordinator',
+    ],
     defaultDesignation: 'Assistant Professor',
   },
   tech_staff: {
     label: 'Tech Staff',
-    designations: ['Lab and Technical Support'],
+    designations: ['Lab and Technical Support', 'Library Assistant', 'Lab Technician'],
     defaultDesignation: 'Lab and Technical Support',
   },
   office: {
     label: 'Office',
     designations: [
       'Administrative Officer',
+      'Registrar',
       'Office Superintendent',
       'Assistant Office Superintendent',
       'Senior FDA',
@@ -64,17 +126,26 @@ export const ROLE_METADATA = {
   },
   security: {
     label: 'Security',
-    designations: ['Security Staff'],
+    designations: ['Security In-charge', 'Security Supervisor', 'Gate Security', 'Security Staff'],
     defaultDesignation: 'Security Staff',
   },
   maintenance: {
     label: 'Maintenance',
-    designations: ['Maintenance Staff'],
+    designations: [
+      'Maintenance Manager',
+      'Maintenance Supervisor',
+      'Maintenance Technician',
+      'Maintenance Staff',
+      'Resident Warden',
+      'Hostel Warden',
+      'Hostel Supervisor',
+      'Canteen Supervisor',
+    ],
     defaultDesignation: 'Maintenance Staff',
   },
   student: {
     label: 'Student',
-    designations: ['Student'],
+    designations: ['Student', 'CR'],
     defaultDesignation: 'Student',
   },
   admin: {
@@ -132,6 +203,10 @@ export const PERMISSIONS = {
   'approvals.decide': { roles: APPROVER_ROLES },
   'approvals.delegate': { roles: APPROVER_ROLES },
   'approvals.escalate': { roles: ['principal'] },
+  'approvals.sector': {
+    roles: ['hod', 'faculty', 'office', 'tech_staff', 'security', 'maintenance'],
+    allowCommittee: true,
+  },
 
   // My Tasks (Tech staff, Maintenance, Committee members)
   'tasks.viewAssigned': { roles: ['tech_staff', 'maintenance'], allowCommittee: true },
@@ -306,3 +381,65 @@ export const canAccessRoute = (user, routePath) => {
 
 export const getAllowedRoles = (permissionKey) =>
   PERMISSIONS[permissionKey]?.roles || [];
+
+const SECTOR_ALIASES = {
+  ise: 'education',
+  cse: 'education',
+  ece: 'education',
+  me: 'education',
+  academics: 'education',
+  education: 'education',
+  canteen: 'canteen',
+  cafeteria: 'canteen',
+  mess: 'canteen',
+  office: 'office',
+  'campus office': 'office',
+  security: 'security',
+  placement: 'placement',
+  tpo: 'placement',
+  library: 'library',
+  hostel: 'hostel',
+  maintenance: 'maintenance',
+  'facilities maintenance': 'maintenance',
+  facilities: 'maintenance',
+  administration: 'administration',
+  management: 'management',
+  'managing trust': 'management',
+};
+
+export const normalizeSector = (deptOrSector = '') => {
+  const key = String(deptOrSector || '').trim().toLowerCase();
+  if (!key) return '';
+  return SECTOR_ALIASES[key] || key;
+};
+
+export const isMentorUser = (user) => {
+  if (!user) return false;
+  const desig = String(user.designation || '').trim().toLowerCase();
+  return MENTOR_DESIGNATIONS.some((d) => d.toLowerCase() === desig);
+};
+
+export const isDepartmentHeadUser = (user) => {
+  if (!user) return false;
+  if (user.role === 'hod') return true;
+  const desig = String(user.designation || '').trim().toLowerCase();
+  return DEPARTMENT_HEAD_DESIGNATIONS.some((d) => d.toLowerCase() === desig);
+};
+
+export const canMentorAccessStudent = (mentorUser, studentUser) => {
+  if (!mentorUser || !studentUser) return false;
+  const studentIdStr = (studentUser._id || studentUser).toString();
+  if (
+    Array.isArray(mentorUser.assignedStudents) &&
+    mentorUser.assignedStudents.some((id) => id?.toString() === studentIdStr)
+  ) {
+    return true;
+  }
+  if (mentorUser.assignedClass && typeof studentUser === 'object') {
+    const classCode = `${studentUser.department || ''}-${studentUser.year || ''}${studentUser.section || ''}`.toLowerCase();
+    if (classCode && mentorUser.assignedClass.trim().toLowerCase() === classCode) {
+      return true;
+    }
+  }
+  return false;
+};

@@ -19,8 +19,8 @@ const router = express.Router();
 
 router.use(protect);
 
-router.get('/pending', authorizePermission('approvals.view', 'tasks.viewAssigned'), getPendingApprovals);
-router.get('/history', authorizePermission('approvals.view', 'tasks.viewAssigned'), getApprovalHistory);
+router.get('/pending', authorizePermission('approvals.view', 'approvals.sector', 'tasks.viewAssigned'), getPendingApprovals);
+router.get('/history', authorizePermission('approvals.view', 'approvals.sector', 'tasks.viewAssigned'), getApprovalHistory);
 router.get('/overdue', authorizePermission('approvals.view'), getOverdueQueue);
 
 router
@@ -47,7 +47,7 @@ router.post(
 
 router.post(
   '/:stepId/decide',
-  authorizePermission('approvals.decide', 'tasks.viewAssigned', 'requests.viewOwn'),
+  authorizePermission('approvals.decide', 'approvals.sector', 'tasks.viewAssigned', 'requests.viewOwn'),
   [
     body('decision').isIn(['approved', 'rejected']).withMessage("Decision must be 'approved' or 'rejected'"),
     validate,

@@ -26,13 +26,19 @@ const KEYWORD_RULES = [
       'seminar',
       'conference',
       'symposium',
+      'summit',
       'cultural',
       'fest',
       'tournament',
       'club',
       'guest lecture',
+      'tech talk',
+      'expo',
+      'orientation',
       'auditorium',
+      'audi-',
       'organize',
+      'host ',
     ],
   },
   {
@@ -102,6 +108,38 @@ const KEYWORD_RULES = [
       'lost bag',
       'belonging',
     ],
+  },
+  {
+    type: 'attendance_correction',
+    keywords: ['attendance correction', 'missed attendance', 'mark present', 'biometric mismatch'],
+  },
+  {
+    type: 'hostel_leave',
+    keywords: ['hostel leave', 'outing pass', 'night out', 'home leave', 'warden leave'],
+  },
+  {
+    type: 'hostel_complaint',
+    keywords: ['hostel complaint', 'dormitory', 'hostel room', 'warden complaint', 'hostel mess'],
+  },
+  {
+    type: 'library_book',
+    keywords: ['library book', 'issue book', 'borrow book', 'journal request', 'reference book'],
+  },
+  {
+    type: 'visitor_entry',
+    keywords: ['visitor entry', 'gate pass', 'guest entry', 'parent visit', 'security gate'],
+  },
+  {
+    type: 'placement_activity',
+    keywords: ['placement drive', 'internship drive', 'campus placement', 'tpo', 'recruitment drive'],
+  },
+  {
+    type: 'certificate_request',
+    keywords: ['bonafide', 'study certificate', 'transfer certificate', 'transcript', 'character certificate'],
+  },
+  {
+    type: 'canteen_complaint',
+    keywords: ['canteen', 'food quality', 'cafeteria hygiene', 'catering'],
   },
 ];
 

@@ -14,6 +14,12 @@ import {
 import { checkEventRoomAvailability } from '../services/requestExecutionService.js';
 import { notify } from '../services/notificationService.js';
 import { logAudit } from '../middleware/audit.js';
+import {
+  canMentorAccessStudent,
+  isDepartmentHeadUser,
+  isMentorUser,
+  normalizeSector,
+} from '../middleware/rbac.js';
 
 const generateRequestId = async () => {
   const year = new Date().getFullYear();
@@ -61,12 +67,20 @@ const canViewRequest = (user, requestDoc, steps = []) => {
 
   if (isStepParticipant) return true;
   if (['principal', 'dean', 'office'].includes(user.role)) return true;
-  if (
-    user.role === 'hod' &&
-    requestDoc.department &&
-    user.department &&
-    requestDoc.department.toLowerCase() === user.department.toLowerCase()
-  ) {
+
+  // Department / Sector Head (HOD, TPO, Chief Warden, Chief Librarian, Canteen Manager, Maintenance Manager)
+  if (isDepartmentHeadUser(user)) {
+    const reqDeptLower = (requestDoc.department || '').toLowerCase();
+    const userDeptLower = (user.department || '').toLowerCase();
+    const reqSec = normalizeSector(requestDoc.sector || requestDoc.department);
+    const userSec = normalizeSector(user.sector || user.department);
+    if ((reqDeptLower && reqDeptLower === userDeptLower) || (reqSec && reqSec === userSec)) {
+      return true;
+    }
+  }
+
+  // Class Advisor (CA) / Teacher Guardian (TG): sees assigned mentees' non-sensitive requests
+  if (isMentorUser(user) && requestDoc.requester && canMentorAccessStudent(user, requestDoc.requester)) {
     return true;
   }
 
@@ -98,11 +112,11 @@ export const getCoordinators = async (req, res, next) => {
 // @access  Private (requests.submit)
 export const previewChain = async (req, res, next) => {
   try {
-    const { type = 'student_event', amount = 0, isSensitive = 'false' } = req.query;
+    const { type = 'student_event', amount = 0, isSensitive = 'false', sector = '', department = '' } = req.query;
     const rules = await WorkflowRule.find({ isActive: true }).sort({ priority: 1 });
     const rule = matchWorkflowRule(
       type,
-      { amount: Number(amount), isSensitive: isSensitive === 'true' },
+      { amount: Number(amount), isSensitive: isSensitive === 'true', sector, department },
       rules.length > 0 ? rules : DEFAULT_WORKFLOW_RULES
     );
 
@@ -174,6 +188,8 @@ export const createRequest = async (req, res, next) => {
       title = '',
       details = {},
       department,
+      sector,
+      subType = '',
       amount = 0,
       isSensitive = false,
       risk = 'low',
@@ -229,13 +245,18 @@ export const createRequest = async (req, res, next) => {
       }
     }
 
+    const effectiveDept = department || req.user.department || '';
+    const effectiveSector = sector || normalizeSector(effectiveDept);
+
     const requestDoc = await Request.create({
       requestId,
       type: initialType,
       title: effectiveTitle,
       details: mergedDetails,
       requester: req.user._id,
-      department: department || req.user.department || '',
+      department: effectiveDept,
+      sector: effectiveSector,
+      subType,
       amount: Number(amount) || 0,
       isSensitive: sensitiveFlag,
       risk,
@@ -349,7 +370,8 @@ export const getRequests = async (req, res, next) => {
       assignedRequestIds = (assignedSteps || []).map((s) => s.request).filter(Boolean);
     }
 
-    if (mine === 'true') {
+    if (mine === 'true' || req.user.role === 'student') {
+      // Students ONLY see their own records (RBAC row-level invariant)
       query.requester = req.user._id;
     } else if (req.user.role === 'principal') {
       // Principal sees institution-wide non-sensitive requests, plus sensitive cases explicitly assigned
@@ -358,12 +380,43 @@ export const getRequests = async (req, res, next) => {
         { _id: { $in: assignedRequestIds } },
         { isSensitive: { $ne: true } },
       ];
-    } else if (req.user.role === 'hod') {
-      // HOD sees own department non-sensitive requests + own + explicitly assigned cases
+    } else if (isDepartmentHeadUser(req.user)) {
+      // Department / Sector Head (HOD, TPO, Chief Warden, Chief Librarian, Canteen Manager, Maintenance Manager)
+      const userSector = normalizeSector(req.user.sector || req.user.department);
+      const deptConditions = [];
+      if (req.user.department) {
+        deptConditions.push({ department: req.user.department, isSensitive: { $ne: true } });
+      }
+      if (userSector) {
+        deptConditions.push({ sector: userSector, isSensitive: { $ne: true } });
+      }
       query.$or = [
         { requester: req.user._id },
         { _id: { $in: assignedRequestIds } },
-        { department: req.user.department, isSensitive: { $ne: true } },
+        ...deptConditions,
+      ];
+    } else if (isMentorUser(req.user)) {
+      // CA / TG mentors see own records, assigned steps, and assignedStudents / cohort mentees
+      let menteeIds = Array.isArray(req.user.assignedStudents)
+        ? req.user.assignedStudents
+        : [];
+      if (req.user.assignedClass && menteeIds.length === 0) {
+        const [deptPart, yearSecPart = ''] = req.user.assignedClass.split('-');
+        const yearNum = parseInt(yearSecPart, 10);
+        const cohort = await User.find({
+          role: 'student',
+          isActive: true,
+          ...(deptPart ? { department: deptPart } : {}),
+          ...(!Number.isNaN(yearNum) ? { year: yearNum } : {}),
+        }).select('_id');
+        menteeIds = cohort.map((c) => c._id);
+      }
+      query.$or = [
+        { requester: req.user._id },
+        { _id: { $in: assignedRequestIds } },
+        ...(menteeIds.length > 0
+          ? [{ requester: { $in: menteeIds }, isSensitive: { $ne: true } }]
+          : []),
       ];
     } else if (['dean', 'office'].includes(req.user.role)) {
       query.$or = [
@@ -372,7 +425,7 @@ export const getRequests = async (req, res, next) => {
         { isSensitive: { $ne: true } },
       ];
     } else {
-      // Requesters & Management see own submissions and cases routed to them
+      // Other sector staff & Management see own submissions and cases routed to them
       query.$or = [
         { requester: req.user._id },
         { _id: { $in: assignedRequestIds } },

@@ -2,11 +2,20 @@ import mongoose from 'mongoose';
 
 export const REQUEST_TYPES = [
   'student_event',
+  'attendance_correction',
   'purchase',
   'academic_grievance',
+  'student_grievance',
   'sensitive_grievance',
+  'hostel_leave',
+  'hostel_complaint',
   'maintenance',
+  'library_book',
   'lost_item_claim',
+  'visitor_entry',
+  'placement_activity',
+  'certificate_request',
+  'canteen_complaint',
   'room_booking',
   'general',
 ];
@@ -51,6 +60,17 @@ const requestSchema = new mongoose.Schema(
       required: [true, 'Requester is required'],
     },
     department: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    sector: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      default: '',
+    },
+    subType: {
       type: String,
       trim: true,
       default: '',

@@ -31,6 +31,7 @@ import WorkflowRule from '../models/WorkflowRule.js';
 import Policy from '../models/Policy.js';
 import Committee from '../models/Committee.js';
 import Delegation from '../models/Delegation.js';
+import Department from '../models/Department.js';
 
 import File from '../models/File.js';
 
@@ -92,6 +93,7 @@ const seedDatabase = async () => {
       Policy.deleteMany(),
       Committee.deleteMany(),
       Delegation.deleteMany(),
+      Department.deleteMany(),
     ]);
 
     console.log('[Seed] Database wiped. Seeding new initial data...');
@@ -209,9 +211,11 @@ const seedDatabase = async () => {
       email: 'faculty3@institution.edu',
       password: resolveAccountPassword('SEED_PWD_FACULTY3'),
       role: 'faculty',
-      designation: 'Assistant Professor',
+      designation: 'CA',
       reportsTo: hod._id,
       department: 'ISE',
+      sector: 'education',
+      assignedClass: 'ISE-3A',
       phone: '+91 9000000003',
     });
 
@@ -220,10 +224,157 @@ const seedDatabase = async () => {
       email: 'faculty4@institution.edu',
       password: resolveAccountPassword('SEED_PWD_FACULTY4'),
       role: 'faculty',
-      designation: 'Assistant Professor',
+      designation: 'TG',
       reportsTo: hod._id,
       department: 'ISE',
+      sector: 'education',
+      assignedClass: 'ISE-3A',
       phone: '+91 9000000004',
+    });
+
+    // Sector Heads & Coordinators (Placement, Hostel, Library, Canteen, Office, Security, Maintenance)
+    const registrar = await User.create({
+      name: 'Dr. Meenakshi Rao',
+      email: 'registrar@institution.edu',
+      password: resolveAccountPassword('SEED_PWD_REGISTRAR'),
+      role: 'office',
+      designation: 'Registrar',
+      reportsTo: principal._id,
+      department: 'office',
+      sector: 'office',
+      phone: '+91 9000000020',
+    });
+
+    const officeAssistant = await User.create({
+      name: 'Prakash Kulkarni',
+      email: 'office.assistant@institution.edu',
+      password: resolveAccountPassword('SEED_PWD_OFFICE_ASST'),
+      role: 'office',
+      designation: 'Office Assistant',
+      reportsTo: registrar._id,
+      department: 'office',
+      sector: 'office',
+      phone: '+91 9000000021',
+    });
+
+    const tpo = await User.create({
+      name: 'Prof. Rajiv Menon',
+      email: 'tpo@institution.edu',
+      password: resolveAccountPassword('SEED_PWD_TPO'),
+      role: 'hod',
+      designation: 'TPO',
+      reportsTo: principal._id,
+      department: 'placement',
+      sector: 'placement',
+      phone: '+91 9000000022',
+    });
+
+    const placementCoordinator = await User.create({
+      name: 'Prof. Sneha Kapoor',
+      email: 'placement.coord@institution.edu',
+      password: resolveAccountPassword('SEED_PWD_PLACEMENT_COORD'),
+      role: 'faculty',
+      designation: 'Placement Coordinator',
+      reportsTo: tpo._id,
+      department: 'placement',
+      sector: 'placement',
+      phone: '+91 9000000023',
+    });
+
+    const chiefWarden = await User.create({
+      name: 'Dr. Arvind Shetty',
+      email: 'chief.warden@institution.edu',
+      password: resolveAccountPassword('SEED_PWD_CHIEF_WARDEN'),
+      role: 'hod',
+      designation: 'Chief Warden',
+      reportsTo: principal._id,
+      department: 'hostel',
+      sector: 'hostel',
+      phone: '+91 9000000024',
+    });
+
+    const residentWarden = await User.create({
+      name: 'Nandini Verma',
+      email: 'warden@institution.edu',
+      password: resolveAccountPassword('SEED_PWD_RESIDENT_WARDEN'),
+      role: 'maintenance',
+      designation: 'Resident Warden',
+      reportsTo: chiefWarden._id,
+      department: 'hostel',
+      sector: 'hostel',
+      phone: '+91 9000000025',
+    });
+
+    const hostelSupervisor = await User.create({
+      name: 'Mahesh Gowda',
+      email: 'hostel.supervisor@institution.edu',
+      password: resolveAccountPassword('SEED_PWD_HOSTEL_SUP'),
+      role: 'maintenance',
+      designation: 'Hostel Supervisor',
+      reportsTo: chiefWarden._id,
+      department: 'hostel',
+      sector: 'hostel',
+      phone: '+91 9000000026',
+    });
+
+    const chiefLibrarian = await User.create({
+      name: 'Dr. Padma Iyengar',
+      email: 'chief.librarian@institution.edu',
+      password: resolveAccountPassword('SEED_PWD_LIBRARIAN'),
+      role: 'hod',
+      designation: 'Chief Librarian',
+      reportsTo: dean._id,
+      department: 'library',
+      sector: 'library',
+      phone: '+91 9000000027',
+    });
+
+    const libraryAssistant = await User.create({
+      name: 'Kiran Joshi',
+      email: 'library.assistant@institution.edu',
+      password: resolveAccountPassword('SEED_PWD_LIB_ASST'),
+      role: 'tech_staff',
+      designation: 'Library Assistant',
+      reportsTo: chiefLibrarian._id,
+      department: 'library',
+      sector: 'library',
+      phone: '+91 9000000028',
+    });
+
+    const canteenManager = await User.create({
+      name: 'Vikramjit Singh',
+      email: 'canteen.manager@institution.edu',
+      password: resolveAccountPassword('SEED_PWD_CANTEEN_MGR'),
+      role: 'hod',
+      designation: 'Canteen Manager',
+      reportsTo: office._id,
+      department: 'canteen',
+      sector: 'canteen',
+      phone: '+91 9000000029',
+    });
+
+    const canteenSupervisor = await User.create({
+      name: 'Anita Desai',
+      email: 'canteen.supervisor@institution.edu',
+      password: resolveAccountPassword('SEED_PWD_CANTEEN_SUP'),
+      role: 'maintenance',
+      designation: 'Canteen Supervisor',
+      reportsTo: canteenManager._id,
+      department: 'canteen',
+      sector: 'canteen',
+      phone: '+91 9000000030',
+    });
+
+    const maintenanceManager = await User.create({
+      name: 'Sandeep Kulkarni',
+      email: 'maintenance.manager@institution.edu',
+      password: resolveAccountPassword('SEED_PWD_MAINT_MGR'),
+      role: 'hod',
+      designation: 'Maintenance Manager',
+      reportsTo: office._id,
+      department: 'maintenance',
+      sector: 'maintenance',
+      phone: '+91 9000000031',
     });
 
     // Tech Staff
@@ -265,9 +416,11 @@ const seedDatabase = async () => {
         email: s.email.trim().toLowerCase(),
         password: resolveAccountPassword(`SEED_PWD_STUDENT${i + 1}`),
         role: 'student',
-        designation: 'Student',
-        reportsTo: faculty1._id,
+        designation: i === 0 ? 'CR' : 'Student',
+        reportsTo: faculty3._id,
         department: 'ISE',
+        sector: 'education',
+        section: 'A',
         year: s.year,
         rollNo: s.rollNo,
         phone: s.phone,
@@ -276,16 +429,34 @@ const seedDatabase = async () => {
       students.push(st);
     }
 
-    // Security Gate
+    // Link CA & TG mentee cohorts for class/mentee row-level RBAC scoping
+    const menteeIds = students.map((st) => st._id);
+    await User.findByIdAndUpdate(faculty3._id, { assignedStudents: menteeIds });
+    await User.findByIdAndUpdate(faculty4._id, { assignedStudents: menteeIds.slice(0, 8) });
+
+    // Security Gate & Security In-charge
     const security = await User.create({
       name: 'Officer Robert Vance',
       email: 'security@institution.edu',
       password: resolveAccountPassword('SEED_PWD_SECURITY'),
       role: 'security',
-      designation: 'Security Staff',
+      designation: 'Security In-charge',
       reportsTo: office._id,
-      department: 'Campus Gate Security',
+      department: 'security',
+      sector: 'security',
       phone: '+91 9000000005',
+    });
+
+    const gateSecurity = await User.create({
+      name: 'Guard Mohan Das',
+      email: 'security.gate@institution.edu',
+      password: resolveAccountPassword('SEED_PWD_SECURITY_GATE'),
+      role: 'security',
+      designation: 'Gate Security',
+      reportsTo: security._id,
+      department: 'security',
+      sector: 'security',
+      phone: '+91 9000000032',
     });
 
     // Maintenance Technicians (3)
@@ -294,9 +465,10 @@ const seedDatabase = async () => {
       email: 'maintenance@institution.edu',
       password: resolveAccountPassword('SEED_PWD_MAINTENANCE'),
       role: 'maintenance',
-      designation: 'Maintenance Staff',
-      reportsTo: office._id,
-      department: 'Facilities Maintenance',
+      designation: 'Maintenance Supervisor',
+      reportsTo: maintenanceManager._id,
+      department: 'maintenance',
+      sector: 'maintenance',
       phone: '+91 9000000006',
     });
 
@@ -336,12 +508,13 @@ const seedDatabase = async () => {
       { roomNo: 'EC-LAB-2', building: 'Electronics Block', floor: 2, capacity: 40, type: 'lab', facilities: ['VLSI Workstations', 'FPGA Kits', 'AC'] },
       { roomNo: 'SEM-301', building: 'Administrative Tower', floor: 3, capacity: 60, type: 'seminar', facilities: ['Video Conference', 'Surround Sound', 'AC', 'Podium'] },
       { roomNo: 'SEM-302', building: 'Administrative Tower', floor: 3, capacity: 80, type: 'seminar', facilities: ['Dual Projectors', 'Recording System', 'AC'] },
+      { roomNo: 'AUDI-MAIN', building: 'Main Campus Auditorium', floor: 0, capacity: 300, type: 'seminar', facilities: ['Projector', 'Stage Audio', 'Lighting', 'AC'] },
       { roomNo: 'CR-301', building: 'Science Block', floor: 3, capacity: 50, type: 'lecture', facilities: ['Whiteboard', 'Projector'] },
       { roomNo: 'CR-302', building: 'Science Block', floor: 3, capacity: 50, type: 'lecture', facilities: ['Whiteboard', 'Projector', 'AC'] },
     ];
 
     const classrooms = await Classroom.insertMany(classroomDefs);
-    console.log('[Seed] 12 Classrooms seeded.');
+    console.log(`[Seed] ${classrooms.length} Classrooms seeded (including AUDI-MAIN Auditorium).`);
 
     // 3. WEEKLY TIMETABLE FOR 2 CLASSES (ISE Year 2 Sec A, and ISE Year 3 Sec A)
     const timetableEntries = [
@@ -1267,7 +1440,20 @@ const seedDatabase = async () => {
       members: [dean._id, faculty2._id],
       isActive: true,
     });
-    console.log('[Seed] Deterministic WorkflowRules, Institutional Policies & Grievance Committee seeded.');
+
+    await Department.insertMany([
+      { name: 'Education', slug: 'education', sector: 'education', isOperationalSector: true, head: hod._id, headDesignation: 'Head of Department', coordinator: faculty3._id, coordinatorDesignation: 'CA', subDepartments: ['ISE', 'CSE', 'ECE'] },
+      { name: 'Canteen', slug: 'canteen', sector: 'canteen', isOperationalSector: true, head: canteenManager._id, headDesignation: 'Canteen Manager', coordinator: canteenSupervisor._id, coordinatorDesignation: 'Canteen Supervisor' },
+      { name: 'Office', slug: 'office', sector: 'office', isOperationalSector: true, head: office._id, headDesignation: 'Administrative Officer', coordinator: officeAssistant._id, coordinatorDesignation: 'Office Assistant' },
+      { name: 'Security', slug: 'security', sector: 'security', isOperationalSector: true, head: security._id, headDesignation: 'Security In-charge', coordinator: gateSecurity._id, coordinatorDesignation: 'Gate Security' },
+      { name: 'Placement', slug: 'placement', sector: 'placement', isOperationalSector: true, head: tpo._id, headDesignation: 'TPO', coordinator: placementCoordinator._id, coordinatorDesignation: 'Placement Coordinator' },
+      { name: 'Library', slug: 'library', sector: 'library', isOperationalSector: true, head: chiefLibrarian._id, headDesignation: 'Chief Librarian', coordinator: libraryAssistant._id, coordinatorDesignation: 'Library Assistant' },
+      { name: 'Hostel', slug: 'hostel', sector: 'hostel', isOperationalSector: true, head: chiefWarden._id, headDesignation: 'Chief Warden', coordinator: residentWarden._id, coordinatorDesignation: 'Resident Warden' },
+      { name: 'Maintenance', slug: 'maintenance', sector: 'maintenance', isOperationalSector: true, head: maintenanceManager._id, headDesignation: 'Maintenance Manager', coordinator: maintenanceMain._id, coordinatorDesignation: 'Maintenance Supervisor' },
+      { name: 'Administration', slug: 'administration', sector: 'administration', isOperationalSector: false, head: principal._id, headDesignation: 'Principal', coordinator: registrar._id, coordinatorDesignation: 'Registrar' },
+      { name: 'Management', slug: 'management', sector: 'management', isOperationalSector: false, head: management._id, headDesignation: 'Trust Member' },
+    ]);
+    console.log('[Seed] Deterministic WorkflowRules, Policies, Grievance Committee & 10 Institutional Departments seeded.');
 
     console.log('\n============================================================');
     console.log('PEERPULSE: DATABASE SEEDING COMPLETED!');

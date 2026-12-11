@@ -7,6 +7,7 @@ import User from '../models/User.js';
 import { DEFAULT_WORKFLOW_RULES } from './defaultRules.js';
 import { notify } from '../services/notificationService.js';
 import { logAudit } from '../middleware/audit.js';
+import { canMentorAccessStudent, normalizeSector } from '../../client/src/app/permissions.js';
 
 export class WorkflowError extends Error {
   constructor(message, statusCode = 400) {
@@ -23,6 +24,7 @@ export class WorkflowError extends Error {
 export const matchWorkflowRule = (requestType, context = {}, rules = DEFAULT_WORKFLOW_RULES) => {
   const effectiveType = context.isSensitive ? 'sensitive_grievance' : requestType;
   const amount = Number(context.amount || 0);
+  const reqSector = normalizeSector(context.sector || context.department || '');
 
   const candidates = (rules || [])
     .filter((r) => r.isActive !== false && r.type === effectiveType)
@@ -32,6 +34,12 @@ export const matchWorkflowRule = (requestType, context = {}, rules = DEFAULT_WOR
     const cond = rule.conditions || {};
     if (cond.isSensitive !== null && cond.isSensitive !== undefined) {
       if (Boolean(cond.isSensitive) !== Boolean(context.isSensitive)) continue;
+    }
+    if (cond.subType && cond.subType !== context.subType) {
+      continue;
+    }
+    if (cond.sector && normalizeSector(cond.sector) !== reqSector) {
+      continue;
     }
     if (cond.minAmount !== null && cond.minAmount !== undefined && amount < cond.minAmount) {
       continue;
@@ -43,9 +51,14 @@ export const matchWorkflowRule = (requestType, context = {}, rules = DEFAULT_WOR
   }
 
   // Fallback to default rules if DB has no matching active rule
-  const defaultMatch = DEFAULT_WORKFLOW_RULES.find((r) => {
-    if (r.type !== effectiveType) return false;
+  const sortedDefaults = [...DEFAULT_WORKFLOW_RULES]
+    .filter((r) => r.type === effectiveType)
+    .sort((a, b) => (a.priority ?? 100) - (b.priority ?? 100));
+
+  const defaultMatch = sortedDefaults.find((r) => {
     const cond = r.conditions || {};
+    if (cond.subType && cond.subType !== context.subType) return false;
+    if (cond.sector && normalizeSector(cond.sector) !== reqSector) return false;
     if (cond.minAmount !== null && cond.minAmount !== undefined && amount < cond.minAmount) return false;
     if (cond.maxAmount !== null && cond.maxAmount !== undefined && amount > cond.maxAmount) return false;
     return true;
@@ -154,7 +167,7 @@ export const resolveApproverForStep = ({
   }
 
   // Prefer direct supervisor if matching the target role
-  if (requester.reportsTo) {
+  if (requester.reportsTo && !stepDef.designation) {
     const supervisor = eligible.find(
       (u) => toIdStr(u._id) === toIdStr(requester.reportsTo) && u.role === stepDef.role
     );
@@ -163,15 +176,53 @@ export const resolveApproverForStep = ({
     }
   }
 
-  // Prefer same department for faculty / hod / tech_staff
   const roleMatches = eligible.filter((u) => u.role === stepDef.role);
+
+  // Designation & sector-aware resolution (CA, TG, TPO, Chief Warden, Registrar, Gate Security, etc.)
+  if (stepDef.designation) {
+    const targetDesig = stepDef.designation.toLowerCase();
+    const desigMatches = roleMatches.filter(
+      (u) => String(u.designation || '').trim().toLowerCase() === targetDesig
+    );
+
+    if (desigMatches.length > 0) {
+      // If CA or TG, prioritize the student's assigned mentor/class advisor
+      if (['ca', 'tg'].includes(targetDesig)) {
+        const mentorMatch = desigMatches.find((u) => canMentorAccessStudent(u, requester));
+        if (mentorMatch) {
+          return applyActiveDelegation(mentorMatch, activeDelegations, requesterIdStr, usersById);
+        }
+      }
+
+      const targetSector = normalizeSector(stepDef.department || requester.department || '');
+      const sectorDesigMatch =
+        targetSector &&
+        desigMatches.find(
+          (u) => normalizeSector(u.sector || u.department || '') === targetSector
+        );
+
+      return applyActiveDelegation(
+        sectorDesigMatch || desigMatches[0],
+        activeDelegations,
+        requesterIdStr,
+        usersById
+      );
+    }
+  }
+
+  // Prefer sector / department match for HOD / faculty / sector leads
+  const targetSector = normalizeSector(stepDef.department || '');
+  const sectorMatch =
+    targetSector &&
+    roleMatches.find((u) => normalizeSector(u.sector || u.department || '') === targetSector);
+
   const deptMatch =
     requester.department &&
     roleMatches.find(
       (u) => u.department?.toLowerCase() === requester.department.toLowerCase()
     );
 
-  const candidate = deptMatch || roleMatches[0] || null;
+  const candidate = sectorMatch || deptMatch || roleMatches[0] || null;
   if (!candidate) {
     throw new WorkflowError(
       `No eligible non-requester approver found for role '${stepDef.role}'`,
@@ -231,7 +282,7 @@ export const buildApprovalChainForRequest = async (requestDoc, requester) => {
   const [rules, users, activeDelegations, committees] = await Promise.all([
     WorkflowRule.find({ isActive: true }).sort({ priority: 1 }),
     User.find({ isActive: true, role: { $ne: 'admin' } }).select(
-      'name email role designation department reportsTo committees isActive'
+      'name email role designation department sector assignedClass assignedStudents reportsTo committees isActive'
     ),
     Delegation.find({
       isActive: true,
@@ -243,7 +294,13 @@ export const buildApprovalChainForRequest = async (requestDoc, requester) => {
 
   const rule = matchWorkflowRule(
     requestDoc.type,
-    { amount: requestDoc.amount, isSensitive: requestDoc.isSensitive },
+    {
+      amount: requestDoc.amount,
+      isSensitive: requestDoc.isSensitive,
+      sector: requestDoc.sector,
+      department: requestDoc.department,
+      subType: requestDoc.subType,
+    },
     rules.length > 0 ? rules : DEFAULT_WORKFLOW_RULES
   );
 

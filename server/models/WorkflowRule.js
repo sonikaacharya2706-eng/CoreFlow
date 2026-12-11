@@ -4,6 +4,8 @@ const chainStepSchema = new mongoose.Schema(
   {
     order: { type: Number, required: true, min: 1 },
     role: { type: String, required: true, trim: true },
+    designation: { type: String, default: '', trim: true },
+    department: { type: String, default: '', trim: true },
     label: { type: String, required: true, trim: true },
     committeeSlug: { type: String, default: '', trim: true },
     slaHours: { type: Number, default: 48, min: 1 },
@@ -33,6 +35,8 @@ const workflowRuleSchema = new mongoose.Schema(
       maxAmount: { type: Number, default: null },
       isSensitive: { type: Boolean, default: null },
       departmentScope: { type: Boolean, default: true },
+      sector: { type: String, default: '', trim: true },
+      subType: { type: String, default: '', trim: true },
     },
     chain: {
       type: [chainStepSchema],
