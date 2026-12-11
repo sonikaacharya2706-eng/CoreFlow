@@ -107,6 +107,7 @@ const AuditLogs = () => {
                   <th className="py-3 px-4">Actor</th>
                   <th className="py-3 px-4">Action</th>
                   <th className="py-3 px-4">Entity</th>
+                  <th className="py-3 px-4">AI / Policy / Human Decision</th>
                   <th className="py-3 px-4">IP Address</th>
                   <th className="py-3 px-4">Details / Metadata</th>
                 </tr>
@@ -136,6 +137,31 @@ const AuditLogs = () => {
                     </td>
                     <td className="py-3 px-4 text-slate-700 dark:text-slate-300">
                       {log.entity}
+                    </td>
+                    <td className="py-3 px-4 font-sans text-[11px] max-w-xs space-y-0.5">
+                      {log.humanDecision && (
+                        <div className="text-slate-800 dark:text-slate-200">
+                          Decision: <strong className="capitalize">{log.humanDecision}</strong>
+                        </div>
+                      )}
+                      {log.citedClause && (
+                        <div className="text-slate-500 truncate" title={log.citedClause}>
+                          Policy: {log.citedClause}
+                        </div>
+                      )}
+                      {log.overrideReason && (
+                        <div className="text-amber-700 dark:text-amber-400">
+                          Override: {log.overrideReason}
+                        </div>
+                      )}
+                      {log.agentSuggestion?.classification?.suggestedType && (
+                        <div className="text-slate-400">
+                          Agent: {log.agentSuggestion.classification.suggestedType}
+                        </div>
+                      )}
+                      {!log.humanDecision && !log.citedClause && !log.overrideReason && !log.agentSuggestion && (
+                        <span className="text-slate-400">—</span>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-slate-500">
                       {log.ip || '127.0.0.1'}

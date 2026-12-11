@@ -38,6 +38,7 @@ import { extractKeywords } from '../services/matchingService.js';
 import { generateVisitorPassCode } from '../services/attendanceCrypto.js';
 import { calculateSlaDueAt } from '../services/slaCron.js';
 import { DEFAULT_WORKFLOW_RULES } from '../workflows/defaultRules.js';
+import { DEFAULT_POLICIES } from '../workflows/defaultPolicies.js';
 
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/smart_campus';
 
@@ -1243,11 +1244,18 @@ const seedDatabase = async () => {
     ]);
     console.log('[Seed] Sample audit log entries seeded.');
 
-    // 11. WORKFLOW RULES & COMMITTEES (Deterministic Approval Engine)
+    // 11. WORKFLOW RULES, POLICIES & COMMITTEES (Deterministic Approval Engine & Policy Agent)
     await WorkflowRule.insertMany(
       DEFAULT_WORKFLOW_RULES.map((rule) => ({
         ...rule,
         updatedBy: admin._id,
+      }))
+    );
+
+    await Policy.insertMany(
+      DEFAULT_POLICIES.map((policy) => ({
+        ...policy,
+        uploadedBy: admin._id,
       }))
     );
 
@@ -1259,7 +1267,7 @@ const seedDatabase = async () => {
       members: [dean._id, faculty2._id],
       isActive: true,
     });
-    console.log('[Seed] Deterministic WorkflowRules (8 chains) & Grievance Committee seeded.');
+    console.log('[Seed] Deterministic WorkflowRules, Institutional Policies & Grievance Committee seeded.');
 
     console.log('\n============================================================');
     console.log('PEERPULSE: DATABASE SEEDING COMPLETED!');

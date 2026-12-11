@@ -8,6 +8,7 @@ import {
   getDelegations,
   createDelegation,
   revokeDelegation,
+  getOverdueQueue,
   triggerOverdueEscalations,
 } from '../controllers/approvalController.js';
 import { protect } from '../middleware/auth.js';
@@ -20,6 +21,7 @@ router.use(protect);
 
 router.get('/pending', authorizePermission('approvals.view', 'tasks.viewAssigned'), getPendingApprovals);
 router.get('/history', authorizePermission('approvals.view', 'tasks.viewAssigned'), getApprovalHistory);
+router.get('/overdue', authorizePermission('approvals.view'), getOverdueQueue);
 
 router
   .route('/delegations')

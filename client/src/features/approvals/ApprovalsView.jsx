@@ -41,6 +41,7 @@ const ApprovalsView = ({ mode = 'pending' }) => {
   const Icon = meta.icon;
 
   const [items, setItems] = useState([]);
+  const [overdueItems, setOverdueItems] = useState([]);
   const [delegations, setDelegations] = useState([]);
   const [eligibleUsers, setEligibleUsers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -65,8 +66,12 @@ const ApprovalsView = ({ mode = 'pending' }) => {
     setLoading(true);
     try {
       if (mode === 'pending') {
-        const res = await api.get('/approvals/pending');
+        const [res, overdueRes] = await Promise.all([
+          api.get('/approvals/pending'),
+          api.get('/approvals/overdue').catch(() => ({ data: [] })),
+        ]);
         setItems(res.data || []);
+        setOverdueItems(overdueRes.data || []);
       } else if (mode === 'history') {
         const res = await api.get('/approvals/history');
         setItems(res.data || []);
@@ -236,6 +241,34 @@ const ApprovalsView = ({ mode = 'pending' }) => {
           </Link>
         </div>
       </div>
+
+      {mode === 'pending' && overdueItems.length > 0 && (
+        <Card className="border-rose-300 dark:border-rose-800 bg-rose-50/50 dark:bg-rose-950/20">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <h2 className="text-xs font-bold text-rose-800 dark:text-rose-300 flex items-center gap-1.5">
+              <AlertTriangle className="h-4 w-4" /> Overdue Requests ({overdueItems.length})
+            </h2>
+            <span className="text-[11px] text-rose-600 dark:text-rose-400">
+              Monitor SLA Watchlist
+            </span>
+          </div>
+          <div className="space-y-1.5">
+            {overdueItems.map((ov) => (
+              <div key={ov._id} className="flex items-center justify-between text-xs gap-2">
+                <span className="text-slate-800 dark:text-slate-200 truncate">
+                  <strong>{ov.request?.requestId}</strong> — {ov.request?.title} ({ov.stepLabel})
+                </span>
+                <Link
+                  to={`/requests/${ov.request?._id}`}
+                  className="text-brand-600 dark:text-brand-400 hover:underline shrink-0"
+                >
+                  Open
+                </Link>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       {loading ? (
         <Card>

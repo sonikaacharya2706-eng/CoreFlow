@@ -12,6 +12,10 @@ import {
   ArrowRight,
   CheckCircle2,
   ArrowLeft,
+  Sparkles,
+  BookOpen,
+  ShieldCheck,
+  AlertTriangle,
 } from 'lucide-react';
 import api from '../../api/axios';
 import Card from '../../components/common/Card';
@@ -87,6 +91,12 @@ const NewRequestPage = () => {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
+  // Smart Request Assistant (Free-text Classifier + Policy retrieval + Manual Fallback)
+  const [rawText, setRawText] = useState('');
+  const [analyzing, setAnalyzing] = useState(false);
+  const [analysis, setAnalysis] = useState(null);
+  const [analysisError, setAnalysisError] = useState(false);
+
   useEffect(() => {
     const fetchCoordinators = async () => {
       try {
@@ -147,6 +157,76 @@ const NewRequestPage = () => {
     }
   };
 
+  const runAnalysis = async (textToAnalyze = rawText) => {
+    const trimmed = textToAnalyze.trim();
+    if (!trimmed) return;
+    setAnalyzing(true);
+    setAnalysisError(false);
+    try {
+      const res = await api.post('/requests/analyze', {
+        rawText: trimmed,
+        title: title.trim(),
+        details: { venue, location, capacity },
+        amount: Number(amount || 0),
+        isSensitive: isSensitive || type === 'sensitive_grievance',
+      });
+      const data = res.data;
+      setAnalysis(data);
+
+      const cls = data?.classification || {};
+      if (!cls.fallback && cls.suggestedType && cls.suggestedType !== 'general') {
+        handleTypeChange(cls.suggestedType);
+      }
+      if (cls.isSensitive) {
+        setIsSensitive(true);
+      }
+      if (cls.risk) {
+        setRisk(cls.risk);
+      }
+      if (!title.trim()) {
+        setTitle(trimmed.slice(0, 80));
+      }
+      if (!description.trim()) {
+        setDescription(trimmed);
+      }
+      if (cls.extractedDetails?.amount && !amount) {
+        setAmount(String(cls.extractedDetails.amount));
+      }
+      if (cls.extractedDetails?.venue && !venue) {
+        setVenue(cls.extractedDetails.venue);
+      }
+      if (cls.extractedDetails?.location && !location) {
+        setLocation(cls.extractedDetails.location);
+      }
+      if (cls.extractedDetails?.capacity) {
+        setCapacity(String(cls.extractedDetails.capacity));
+      }
+    } catch {
+      setAnalysisError(true);
+      setAnalysis({
+        requiresManualHandling: true,
+        classification: {
+          fallback: true,
+          fallbackMessage: 'AI service unavailable — please select the request category manually below.',
+        },
+        policy: {
+          found: false,
+          citedClause: 'No matching policy clause was found.',
+        },
+      });
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  useEffect(() => {
+    if (rawText.trim().length < 15) return undefined;
+    const timer = setTimeout(() => {
+      runAnalysis(rawText);
+    }, 650);
+    return () => clearTimeout(timer);
+  }, [rawText]);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!title.trim() || title.trim().length < 3) {
@@ -155,7 +235,7 @@ const NewRequestPage = () => {
     }
 
     const details = {
-      description: description.trim(),
+      description: (description || rawText).trim(),
     };
 
     if (type === 'student_event') {
@@ -173,16 +253,24 @@ const NewRequestPage = () => {
       details.location = location.trim();
     }
 
+    const suggested = analysis?.classification?.suggestedType;
+    const overrideReason =
+      suggested && !analysis?.classification?.fallback && suggested !== type
+        ? `Requester selected '${type}' manually instead of agent suggestion '${suggested}'`
+        : '';
+
     setSubmitting(true);
     try {
       const res = await api.post('/requests', {
         type,
+        rawText: rawText.trim(),
         title: title.trim(),
         details,
         department: department.trim(),
         amount: type === 'purchase' ? Number(amount || 0) : 0,
         isSensitive: isSensitive || type === 'sensitive_grievance',
         risk,
+        overrideReason,
       });
 
       const created = res.data?.request;
@@ -216,6 +304,67 @@ const NewRequestPage = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <form onSubmit={handleSubmit} className="lg:col-span-2 space-y-5">
+          {/* Smart Free-Text Classifier + Policy Retrieval */}
+          <Card className="border-brand-200 dark:border-brand-800/70 bg-brand-50/30 dark:bg-brand-950/10">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                <Sparkles className="h-4 w-4 text-brand-600" />
+                Describe Your Request in Plain Text (Optional)
+              </h2>
+              <span className="text-[11px] text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+                <ShieldCheck className="h-3.5 w-3.5" /> PII auto-redacted · Sensitive grievances stay private
+              </span>
+            </div>
+
+            <textarea
+              rows={3}
+              value={rawText}
+              onChange={(e) => setRawText(e.target.value)}
+              placeholder="e.g., Organize a 2-day AI Hackathon in Main Auditorium for 150 students next week..."
+              className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
+            />
+
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={analyzing || !rawText.trim()}
+                onClick={() => runAnalysis(rawText)}
+              >
+                <Sparkles className="h-3.5 w-3.5 mr-1.5" />
+                {analyzing ? 'Analyzing...' : 'Classify & Check Policy'}
+              </Button>
+
+              {analysis && (
+                <span className="text-xs text-slate-600 dark:text-slate-300">
+                  {analysis.bypassedExternalAI
+                    ? 'External AI bypassed (sensitive grievance)'
+                    : analysis.redactionCount > 0
+                    ? `${analysis.redactionCount} PII item(s) masked before AI`
+                    : 'Classified & policy checked'}
+                </span>
+              )}
+            </div>
+
+            {(analysis?.classification?.fallback || analysisError) && (
+              <div className="mt-3 p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                <div>
+                  {analysis?.classification?.fallbackMessage ||
+                    'AI assistant could not auto-classify — select a category manually below.'}
+                </div>
+              </div>
+            )}
+
+            {analysis?.classification?.missingFields?.length > 0 && (
+              <div className="mt-3 p-2.5 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 text-xs text-sky-800 dark:text-sky-300">
+                <strong>Missing details detected by Classifier:</strong>{' '}
+                {analysis.classification.missingFields.join(', ')} — please fill these in below.
+              </div>
+            )}
+          </Card>
+
           <Card>
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100 mb-3">
               1. Request Category
@@ -519,6 +668,35 @@ const NewRequestPage = () => {
               </div>
             ) : (
               <p className="text-xs text-slate-500 mt-4">Unable to preview chain right now.</p>
+            )}
+          </Card>
+
+          {/* Policy Agent Clause Citation */}
+          <Card>
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+              <BookOpen className="h-4 w-4 text-brand-600" /> Matching Policy Clause
+            </h2>
+            {analysis?.policy ? (
+              <div className="mt-2.5 text-xs space-y-1.5">
+                {analysis.policy.found ? (
+                  <>
+                    <div className="font-semibold text-brand-700 dark:text-brand-300">
+                      {analysis.policy.clauseId} — {analysis.policy.clauseTitle}
+                    </div>
+                    <p className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">
+                      “{analysis.policy.excerpt}”
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-amber-700 dark:text-amber-400">
+                    {analysis.policy.citedClause || 'No matching policy clause was found.'}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">
+                Type a description above or submit the request to quote the applicable institutional policy clause automatically.
+              </p>
             )}
           </Card>
         </div>

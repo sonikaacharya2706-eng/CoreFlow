@@ -3,11 +3,14 @@ import ApprovalStep from '../models/ApprovalStep.js';
 import WorkflowRule from '../models/WorkflowRule.js';
 import User from '../models/User.js';
 import {
-  buildApprovalChainForRequest,
   matchWorkflowRule,
   WorkflowError,
 } from '../workflows/approvalEngine.js';
 import { DEFAULT_WORKFLOW_RULES } from '../workflows/defaultRules.js';
+import {
+  analyzeRequestPreview,
+  orchestrateRequestSubmission,
+} from '../agents/orchestrator.js';
 import { notify } from '../services/notificationService.js';
 import { logAudit } from '../middleware/audit.js';
 
@@ -119,37 +122,96 @@ export const previewChain = async (req, res, next) => {
   }
 };
 
-// @desc    Submit a new institutional request and build deterministic approval chain
+// @desc    Analyze free-text request via Classifier & Policy agents (PII-redacted; sensitive bypass)
+// @route   POST /api/requests/analyze
+// @access  Private (requests.submit)
+export const analyzeRequest = async (req, res, next) => {
+  try {
+    const {
+      rawText = '',
+      title = '',
+      type = '',
+      details = {},
+      amount = 0,
+      isSensitive = false,
+      simulateAiFailure = false,
+    } = req.body;
+
+    const result = await analyzeRequestPreview(
+      {
+        rawText,
+        title,
+        type,
+        details,
+        amount,
+        isSensitive,
+        knownNames: [req.user?.name].filter(Boolean),
+      },
+      { forceAiFailure: Boolean(simulateAiFailure) }
+    );
+
+    res.json({
+      success: true,
+      data: result,
+      message: result.requiresManualHandling
+        ? 'Analysis degraded to manual handling fallback'
+        : 'Request analyzed successfully',
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Submit a new institutional request and run Orchestrator -> Classifier -> Policy -> Workflow -> Audit
 // @route   POST /api/requests
 // @access  Private (requests.submit)
 export const createRequest = async (req, res, next) => {
   try {
     const {
-      type,
-      title,
+      type = '',
+      rawText = '',
+      title = '',
       details = {},
       department,
       amount = 0,
       isSensitive = false,
       risk = 'low',
+      simulateAiFailure = false,
+      overrideReason = '',
     } = req.body;
 
-    if (!REQUEST_TYPES.includes(type)) {
+    const userSelectedType = type && type !== 'auto' ? type : '';
+    if (userSelectedType && !REQUEST_TYPES.includes(userSelectedType)) {
       return res.status(400).json({
         success: false,
         message: `Invalid request type '${type}'`,
       });
     }
 
+    const effectiveTitle = (title || rawText || '').trim().slice(0, 200);
+    if (!effectiveTitle) {
+      return res.status(400).json({
+        success: false,
+        message: 'A request title or free-text description is required',
+      });
+    }
+
     const requestId = await generateRequestId();
-    const sensitiveFlag = Boolean(isSensitive) || type === 'sensitive_grievance';
-    const effectiveType = sensitiveFlag ? 'sensitive_grievance' : type;
+    const sensitiveFlag = Boolean(isSensitive) || userSelectedType === 'sensitive_grievance';
+    const initialType = sensitiveFlag
+      ? 'sensitive_grievance'
+      : userSelectedType || 'general';
+
+    const mergedDetails = {
+      ...(details || {}),
+      ...(rawText && !details?.description ? { description: rawText.trim() } : {}),
+    };
 
     const requestDoc = await Request.create({
       requestId,
-      type: effectiveType,
-      title: title.trim(),
-      details,
+      type: initialType,
+      title: effectiveTitle,
+      details: mergedDetails,
       requester: req.user._id,
       department: department || req.user.department || '',
       amount: Number(amount) || 0,
@@ -158,9 +220,17 @@ export const createRequest = async (req, res, next) => {
       status: 'submitted',
     });
 
-    let chainResult;
+    let pipelineResult;
     try {
-      chainResult = await buildApprovalChainForRequest(requestDoc, req.user);
+      pipelineResult = await orchestrateRequestSubmission({
+        requestDoc,
+        requester: req.user,
+        rawText,
+        userSelectedType,
+        options: {
+          forceAiFailure: Boolean(simulateAiFailure),
+        },
+      });
     } catch (chainError) {
       await Request.findByIdAndDelete(requestDoc._id);
       if (chainError instanceof WorkflowError) {
@@ -172,14 +242,32 @@ export const createRequest = async (req, res, next) => {
       throw chainError;
     }
 
-    const { rule, steps } = chainResult;
+    const { rule, steps, userOverrodeType } = pipelineResult;
+    const computedOverrideReason =
+      overrideReason ||
+      (userOverrodeType
+        ? `User selected '${requestDoc.type}' over classifier suggestion '${pipelineResult.classification?.suggestedType}'`
+        : '');
 
-    await logAudit(req, 'REQUEST_SUBMITTED', 'Request', requestDoc._id, {
-      requestId: requestDoc.requestId,
-      type: requestDoc.type,
-      ruleName: rule.name,
-      chainLength: steps.length,
-    });
+    await logAudit(
+      req,
+      'REQUEST_SUBMITTED',
+      'Request',
+      requestDoc._id,
+      {
+        requestId: requestDoc.requestId,
+        type: requestDoc.type,
+        ruleName: rule.name,
+        chainLength: steps.length,
+        requiresManualHandling: pipelineResult.requiresManualHandling,
+        workflowFallback: pipelineResult.workflowFallback,
+      },
+      {
+        agentSuggestion: requestDoc.agentSuggestion,
+        citedClause: requestDoc.citedClause,
+        overrideReason: computedOverrideReason,
+      }
+    );
 
     if (steps[0]?.approver) {
       await notify(steps[0].approver, {

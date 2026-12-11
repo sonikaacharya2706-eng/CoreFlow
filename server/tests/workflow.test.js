@@ -7,6 +7,7 @@ import User from '../models/User.js';
 import Request from '../models/Request.js';
 import ApprovalStep from '../models/ApprovalStep.js';
 import WorkflowRule from '../models/WorkflowRule.js';
+import Policy from '../models/Policy.js';
 import Delegation from '../models/Delegation.js';
 import Committee from '../models/Committee.js';
 import AuditLog from '../models/AuditLog.js';
@@ -323,6 +324,7 @@ describe('End-to-End Student Event Request Flow (HTTP Integration)', () => {
     });
 
     vi.spyOn(WorkflowRule, 'find').mockReturnValue(makeQuery(DEFAULT_WORKFLOW_RULES));
+    vi.spyOn(Policy, 'find').mockReturnValue(makeQuery([]));
     vi.spyOn(Delegation, 'find').mockReturnValue(makeQuery([]));
     vi.spyOn(Committee, 'find').mockReturnValue(
       makeQuery([{ _id: makeId(), slug: 'grievance', name: 'Grievance Committee', members: [dean._id], isActive: true }])

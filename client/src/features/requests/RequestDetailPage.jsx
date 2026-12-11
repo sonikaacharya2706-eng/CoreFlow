@@ -249,6 +249,39 @@ const RequestDetailPage = () => {
                 </p>
               </div>
             )}
+
+            {(requestDoc.citedClause || requestDoc.agentSuggestion) && (
+              <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2 text-xs">
+                {requestDoc.citedClause && (
+                  <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                    <span className="font-semibold text-slate-700 dark:text-slate-300">
+                      Cited Policy Clause:{' '}
+                    </span>
+                    <span className="text-slate-600 dark:text-slate-300">
+                      {requestDoc.citedClause}
+                    </span>
+                  </div>
+                )}
+                {requestDoc.agentSuggestion?.classification && (
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span>
+                      Classifier: <strong>{requestDoc.agentSuggestion.classification.suggestedType}</strong>
+                    </span>
+                    <span>· Risk: {requestDoc.agentSuggestion.classification.risk}</span>
+                    {requestDoc.agentSuggestion.bypassedExternalAI && (
+                      <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300">
+                        External AI Bypassed
+                      </span>
+                    )}
+                    {requestDoc.agentSuggestion.requiresManualHandling && (
+                      <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                        Manual Handling Fallback
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </Card>
 
           {/* Active Human Approval Controls */}

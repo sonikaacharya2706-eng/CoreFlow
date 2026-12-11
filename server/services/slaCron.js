@@ -3,7 +3,7 @@ import Complaint from '../models/Complaint.js';
 import User from '../models/User.js';
 import { notify } from './notificationService.js';
 import { getIO } from './socket.js';
-import { escalateOverdueApprovalSteps } from '../workflows/approvalEngine.js';
+import { runMonitorJob } from '../agents/monitor.js';
 
 export const calculateSlaDueAt = (priority, fromDate = new Date()) => {
   const date = new Date(fromDate);
@@ -69,8 +69,8 @@ export const initSlaCron = () => {
   // Run every 15 minutes: */15 * * * *
   cron.schedule('*/15 * * * *', () => {
     checkSlaBreaches();
-    escalateOverdueApprovalSteps().catch((err) =>
-      console.error('[Approval Escalation Cron Error]:', err.message)
+    runMonitorJob().catch((err) =>
+      console.error('[Monitor Agent Cron Error]:', err.message)
     );
   });
   console.log('[SLA Cron] Maintenance Complaint & Approval SLA monitors scheduled (every 15m).');

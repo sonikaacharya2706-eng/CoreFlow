@@ -4,9 +4,9 @@ import Delegation from '../models/Delegation.js';
 import User from '../models/User.js';
 import {
   decideApprovalStep,
-  escalateOverdueApprovalSteps,
   WorkflowError,
 } from '../workflows/approvalEngine.js';
+import { getOverdueRequestsList, runMonitorJob } from '../agents/monitor.js';
 import { notify } from '../services/notificationService.js';
 import { logAudit } from '../middleware/audit.js';
 
@@ -95,7 +95,7 @@ export const getApprovalHistory = async (req, res, next) => {
 // @access  Private (approvals.decide or requester confirm)
 export const decideStep = async (req, res, next) => {
   try {
-    const { decision, reason = '' } = req.body;
+    const { decision, reason = '', overrideReason = '' } = req.body;
 
     const result = await decideApprovalStep({
       stepId: req.params.stepId,
@@ -105,6 +105,12 @@ export const decideStep = async (req, res, next) => {
     });
 
     const { request: reqDoc, step, nextStep, isFinalApproval } = result;
+
+    const derivedOverrideReason =
+      overrideReason ||
+      (reqDoc.agentSuggestion?.requiresManualHandling
+        ? `Manual human ${decision} after agent manual-handling flag`
+        : '');
 
     await logAudit(
       req,
@@ -121,8 +127,10 @@ export const decideStep = async (req, res, next) => {
         nextStepOrder: nextStep?.order || null,
       },
       {
+        agentSuggestion: reqDoc.agentSuggestion || null,
         citedClause: reqDoc.citedClause || '',
         humanDecision: decision,
+        overrideReason: derivedOverrideReason,
       }
     );
 
@@ -393,16 +401,34 @@ export const revokeDelegation = async (req, res, next) => {
   }
 };
 
-// @desc    Trigger overdue approval step escalation
+// @desc    Get visible overdue pending approval steps (stays visible even if Monitor job fails)
+// @route   GET /api/approvals/overdue
+// @access  Private (approvals.view)
+export const getOverdueQueue = async (req, res, next) => {
+  try {
+    const overdueList = await getOverdueRequestsList(new Date());
+    res.json({
+      success: true,
+      data: overdueList,
+      message: `${overdueList.length} overdue step(s) currently visible`,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Trigger overdue approval step monitor (reminders + escalation)
 // @route   POST /api/approvals/escalate-overdue
 // @access  Private (approvals.escalate)
 export const triggerOverdueEscalations = async (req, res, next) => {
   try {
-    const escalated = await escalateOverdueApprovalSteps(new Date());
+    const monitorResult = await runMonitorJob({ now: new Date() });
     res.json({
       success: true,
-      data: escalated,
-      message: `Escalated ${escalated.length} overdue step(s)`,
+      data: monitorResult,
+      message: monitorResult.fallback
+        ? `Monitor fallback: ${monitorResult.overdueList.length} overdue step(s) remain visible`
+        : `Escalated ${monitorResult.escalatedCount} step(s), sent ${monitorResult.remindersSent} reminder(s)`,
     });
   } catch (error) {
     next(error);
