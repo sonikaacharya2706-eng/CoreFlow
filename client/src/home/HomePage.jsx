@@ -13,6 +13,7 @@ import FacultyHome from './FacultyHome';
 import LeadershipHome from './LeadershipHome';
 import OperationsHome from './OperationsHome';
 import AdminHome from './AdminHome';
+import RoleScopedDashboard from './RoleScopedDashboard';
 
 const HomePage = () => {
   const user = useAuthStore((state) => state.user);
@@ -45,7 +46,7 @@ const HomePage = () => {
       }
     };
     fetchDashboard();
-  }, [user?.role]);
+  }, [user?.role, user?.designation, user?.department]);
 
   useEffect(() => {
     if (!socket || user?.role !== 'faculty') return;
@@ -94,6 +95,21 @@ const HomePage = () => {
   const role = user?.role || 'student';
 
   const renderRoleGroupHome = () => {
+    if (dashboard.dashboardKey) {
+      return (
+        <div className="space-y-6">
+          {role === 'faculty' && activeSessionData && (
+            <FacultyHome
+              dashboard={dashboard}
+              activeSessionData={activeSessionData}
+              liveAttendees={liveAttendees}
+            />
+          )}
+          <RoleScopedDashboard user={user} dashboard={dashboard} />
+        </div>
+      );
+    }
+
     if (role === 'admin') return <AdminHome dashboard={dashboard} />;
     if (role === 'faculty') {
       return (

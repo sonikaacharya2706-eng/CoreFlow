@@ -32,7 +32,7 @@ export const INSTITUTIONAL_DEPARTMENTS = [
 
 export const DEPARTMENT_SLUGS = INSTITUTIONAL_DEPARTMENTS.map((d) => d.slug);
 
-export const MENTOR_DESIGNATIONS = ['CA', 'Class Advisor', 'TG', 'Teacher Guardian'];
+export const MENTOR_DESIGNATIONS = ['CA', 'Class Advisor', 'TG', 'Teacher Guardian', 'Tutor Guardian'];
 
 export const DEPARTMENT_HEAD_DESIGNATIONS = [
   'HOD',
@@ -40,11 +40,13 @@ export const DEPARTMENT_HEAD_DESIGNATIONS = [
   'TPO',
   'Chief Warden',
   'Chief Librarian',
+  'Librarian',
   'Canteen Manager',
   'Maintenance Manager',
   'Registrar',
   'Administrative Officer',
   'Security In-charge',
+  'Security Officer',
 ];
 
 export const SECTOR_APPROVER_DESIGNATIONS = [
@@ -52,19 +54,34 @@ export const SECTOR_APPROVER_DESIGNATIONS = [
   ...DEPARTMENT_HEAD_DESIGNATIONS,
   'Resident Warden',
   'Hostel Warden',
+  'Warden',
   'Hostel Supervisor',
+  'Hostel Office Staff',
   'Library Assistant',
+  'Library Staff',
   'Placement Coordinator',
+  'Department Placement Coordinator',
   'Canteen Supervisor',
+  'Counter Staff',
+  'Kitchen Staff',
   'Maintenance Supervisor',
+  'Maintenance Worker',
+  'IT Support',
   'Gate Security',
+  'Guard',
   'Office Assistant',
+  'Office Superintendent',
+  'Assistant Office Superintendent',
+  'Senior FDA',
+  'FDA',
+  'SDA',
+  'PA to Principal',
 ];
 
 export const ROLE_METADATA = {
   management: {
     label: 'Management',
-    designations: ['Trust Member', 'Chairman', 'Management Representative'],
+    designations: ['Trust Member', 'Managing Trust Member', 'Chairman', 'Management Representative'],
     defaultDesignation: 'Trust Member',
   },
   principal: {
@@ -85,6 +102,7 @@ export const ROLE_METADATA = {
       'TPO',
       'Chief Warden',
       'Chief Librarian',
+      'Librarian',
       'Canteen Manager',
       'Maintenance Manager',
     ],
@@ -100,13 +118,16 @@ export const ROLE_METADATA = {
       'Class Advisor',
       'TG',
       'Teacher Guardian',
+      'Tutor Guardian',
       'Placement Coordinator',
+      'Department Placement Coordinator',
+      'Grievance Committee Member',
     ],
     defaultDesignation: 'Assistant Professor',
   },
   tech_staff: {
     label: 'Tech Staff',
-    designations: ['Lab and Technical Support', 'Library Assistant', 'Lab Technician'],
+    designations: ['Lab and Technical Support', 'IT Support', 'Library Assistant', 'Library Staff', 'Lab Technician'],
     defaultDesignation: 'Lab and Technical Support',
   },
   office: {
@@ -126,7 +147,7 @@ export const ROLE_METADATA = {
   },
   security: {
     label: 'Security',
-    designations: ['Security In-charge', 'Security Supervisor', 'Gate Security', 'Security Staff'],
+    designations: ['Security Officer', 'Security In-charge', 'Security Supervisor', 'Gate Security', 'Guard', 'Security Staff'],
     defaultDesignation: 'Security Staff',
   },
   maintenance: {
@@ -134,12 +155,17 @@ export const ROLE_METADATA = {
     designations: [
       'Maintenance Manager',
       'Maintenance Supervisor',
+      'Maintenance Worker',
       'Maintenance Technician',
       'Maintenance Staff',
       'Resident Warden',
       'Hostel Warden',
+      'Warden',
       'Hostel Supervisor',
+      'Hostel Office Staff',
       'Canteen Supervisor',
+      'Counter Staff',
+      'Kitchen Staff',
     ],
     defaultDesignation: 'Maintenance Staff',
   },
@@ -462,3 +488,131 @@ export const DEMO_ROLE_PRESETS = {
 
 export const isDemoSwitcherEmail = (email) =>
   String(email || '').trim().toLowerCase() === DEMO_SWITCHER_EMAIL;
+
+/**
+ * Resolve exact dashboard key & full/light layout variant from user's role, designation, and department.
+ */
+export const resolveDashboardProfile = (user = {}) => {
+  const role = user?.role || 'student';
+  const desig = String(user?.designation || '').trim().toLowerCase();
+  const sector = normalizeSector(user?.sector || user?.department || '');
+  const committees = Array.isArray(user?.committees) ? user.committees : [];
+
+  if (role === 'admin') return { dashboardKey: 'admin', variant: 'full' };
+  if (role === 'principal') return { dashboardKey: 'principal', variant: 'full' };
+  if (role === 'dean') return { dashboardKey: 'dean', variant: 'full' };
+  if (role === 'management') return { dashboardKey: 'management', variant: 'light' };
+  if (role === 'student') return { dashboardKey: 'student', variant: 'full' };
+
+  if (desig === 'grievance committee member' || (committees.includes('grievance') && role !== 'dean' && desig.includes('grievance'))) {
+    return { dashboardKey: 'grievance_member', variant: 'full' };
+  }
+
+  // Education & Placement teaching/mentor posts
+  if (role === 'faculty') {
+    if (desig === 'ca' || desig === 'class advisor') return { dashboardKey: 'ca', variant: 'full' };
+    if (desig === 'tg' || desig === 'tutor guardian' || desig === 'teacher guardian') {
+      return { dashboardKey: 'tg', variant: 'full' };
+    }
+    if (desig.includes('placement') || sector === 'placement') {
+      return { dashboardKey: 'placement_coordinator', variant: 'light' };
+    }
+    return { dashboardKey: 'faculty', variant: 'full' };
+  }
+
+  // HOD / Department & Sector Heads
+  if (role === 'hod') {
+    if (desig === 'canteen manager' || sector === 'canteen') {
+      return { dashboardKey: 'canteen_manager', variant: 'full' };
+    }
+    if (desig === 'maintenance manager' || sector === 'maintenance') {
+      return { dashboardKey: 'maintenance_supervisor', variant: 'full' };
+    }
+    if (desig === 'chief librarian' || desig === 'librarian' || sector === 'library') {
+      return { dashboardKey: 'librarian', variant: 'light' };
+    }
+    if (desig === 'tpo' || sector === 'placement') {
+      return { dashboardKey: 'tpo', variant: 'light' };
+    }
+    if (desig === 'chief warden' || sector === 'hostel') {
+      return { dashboardKey: 'chief_warden', variant: 'light' };
+    }
+    return { dashboardKey: 'hod', variant: 'full' };
+  }
+
+  // Office posts
+  if (role === 'office') {
+    if (desig === 'pa to principal') return { dashboardKey: 'pa_principal', variant: 'full' };
+    if (desig.includes('superintendent')) return { dashboardKey: 'office_superintendent', variant: 'full' };
+    if (['senior fda', 'fda', 'sda', 'office assistant', 'registrar'].includes(desig)) {
+      return { dashboardKey: 'office_clerk', variant: 'full' };
+    }
+    return { dashboardKey: 'admin_officer', variant: 'full' };
+  }
+
+  // Security posts
+  if (role === 'security') {
+    if (desig.includes('gate') || desig === 'guard') return { dashboardKey: 'guard', variant: 'full' };
+    return { dashboardKey: 'security_officer', variant: 'full' };
+  }
+
+  // Library / IT Support
+  if (role === 'tech_staff') {
+    if (desig.includes('library') || sector === 'library') {
+      return { dashboardKey: 'library_staff', variant: 'light' };
+    }
+    return { dashboardKey: 'maintenance_worker', variant: 'full' };
+  }
+
+  // Maintenance / Canteen / Hostel operational posts
+  if (role === 'maintenance') {
+    if (desig === 'canteen manager') return { dashboardKey: 'canteen_manager', variant: 'full' };
+    if (desig === 'counter staff') return { dashboardKey: 'counter_staff', variant: 'full' };
+    if (desig === 'kitchen staff' || desig === 'canteen supervisor') {
+      return { dashboardKey: 'kitchen_staff', variant: 'full' };
+    }
+    if (desig === 'resident warden' || desig === 'hostel warden' || desig === 'warden') {
+      return { dashboardKey: 'warden', variant: 'light' };
+    }
+    if (desig === 'hostel office staff' || desig === 'hostel supervisor' || sector === 'hostel') {
+      return { dashboardKey: 'hostel_office', variant: 'light' };
+    }
+    if (desig === 'maintenance supervisor' || desig === 'maintenance manager') {
+      return { dashboardKey: 'maintenance_supervisor', variant: 'full' };
+    }
+    return { dashboardKey: 'maintenance_worker', variant: 'full' };
+  }
+
+  return { dashboardKey: 'student', variant: 'full' };
+};
+
+export const DEMO_POST_PRESETS = [
+  { key: 'student', label: 'Student', role: 'student', designation: 'Student', department: 'ISE', committees: [] },
+  { key: 'ca', label: 'Class Advisor (CA)', role: 'faculty', designation: 'CA', department: 'ISE', committees: [] },
+  { key: 'tg', label: 'Tutor Guardian (TG)', role: 'faculty', designation: 'TG', department: 'ISE', committees: [] },
+  { key: 'faculty', label: 'Faculty', role: 'faculty', designation: 'Assistant Professor', department: 'ISE', committees: [] },
+  { key: 'hod', label: 'HOD', role: 'hod', designation: 'Head of Department', department: 'ISE', committees: [] },
+  { key: 'dean', label: 'Dean', role: 'dean', designation: 'Dean', department: 'Academics', committees: ['grievance'] },
+  { key: 'principal', label: 'Principal', role: 'principal', designation: 'Principal', department: 'Administration', committees: [] },
+  { key: 'admin_officer', label: 'Administrative Officer', role: 'office', designation: 'Administrative Officer', department: 'Campus Office', committees: [] },
+  { key: 'office_superintendent', label: 'Office Superintendent', role: 'office', designation: 'Office Superintendent', department: 'Campus Office', committees: [] },
+  { key: 'office_clerk', label: 'Senior FDA / Office Assistant', role: 'office', designation: 'Senior FDA', department: 'Campus Office', committees: [] },
+  { key: 'pa_principal', label: 'PA to Principal', role: 'office', designation: 'PA to Principal', department: 'Administration', committees: [] },
+  { key: 'grievance_member', label: 'Grievance Committee Member', role: 'faculty', designation: 'Grievance Committee Member', department: 'ISE', committees: ['grievance'] },
+  { key: 'admin', label: 'System Admin', role: 'admin', designation: 'System Admin', department: 'IT Operations', committees: [] },
+  { key: 'canteen_manager', label: 'Canteen Manager', role: 'hod', designation: 'Canteen Manager', department: 'canteen', committees: [] },
+  { key: 'counter_staff', label: 'Counter Staff (Canteen)', role: 'maintenance', designation: 'Counter Staff', department: 'canteen', committees: [] },
+  { key: 'kitchen_staff', label: 'Kitchen Staff (Canteen)', role: 'maintenance', designation: 'Kitchen Staff', department: 'canteen', committees: [] },
+  { key: 'security_officer', label: 'Security Officer', role: 'security', designation: 'Security Officer', department: 'security', committees: [] },
+  { key: 'guard', label: 'Guard (Gate Security)', role: 'security', designation: 'Guard', department: 'security', committees: [] },
+  { key: 'maintenance_supervisor', label: 'Maintenance Supervisor', role: 'maintenance', designation: 'Maintenance Supervisor', department: 'maintenance', committees: [] },
+  { key: 'maintenance_worker', label: 'Maintenance Worker / IT Support', role: 'tech_staff', designation: 'IT Support', department: 'maintenance', committees: [] },
+  { key: 'librarian', label: 'Librarian (Light)', role: 'hod', designation: 'Chief Librarian', department: 'library', committees: [] },
+  { key: 'library_staff', label: 'Library Staff (Light)', role: 'tech_staff', designation: 'Library Staff', department: 'library', committees: [] },
+  { key: 'tpo', label: 'TPO (Light)', role: 'hod', designation: 'TPO', department: 'placement', committees: [] },
+  { key: 'placement_coordinator', label: 'Dept Placement Coordinator (Light)', role: 'faculty', designation: 'Department Placement Coordinator', department: 'placement', committees: [] },
+  { key: 'chief_warden', label: 'Chief Warden (Light)', role: 'hod', designation: 'Chief Warden', department: 'hostel', committees: [] },
+  { key: 'warden', label: 'Warden (Light)', role: 'maintenance', designation: 'Resident Warden', department: 'hostel', committees: [] },
+  { key: 'hostel_office', label: 'Hostel Office Staff (Light)', role: 'maintenance', designation: 'Hostel Office Staff', department: 'hostel', committees: [] },
+  { key: 'management', label: 'Managing Trust Member (Light)', role: 'management', designation: 'Managing Trust Member', department: 'Managing Trust', committees: [] },
+];

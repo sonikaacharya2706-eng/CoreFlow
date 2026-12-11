@@ -6,9 +6,10 @@ import api from '../../api/axios';
 import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
 import {
-  ROLES,
+  DEMO_POST_PRESETS,
   DEMO_ROLE_PRESETS,
   isDemoSwitcherEmail,
+  resolveDashboardProfile,
 } from '../../app/permissions';
 import { User, Lock, Shield, Mail, Phone, Building, Award, Sparkles } from 'lucide-react';
 
@@ -57,23 +58,28 @@ const Profile = () => {
     setDemoDepartment(user?.department || DEMO_ROLE_PRESETS[user?.role]?.department || '');
   }, [user]);
 
-  const handleDemoRoleSelect = async (e) => {
-    const nextRole = e.target.value;
-    if (!nextRole || !canUseDemoSwitcher) return;
+  const activeProfileKey = resolveDashboardProfile(user).dashboardKey;
 
-    const preset = DEMO_ROLE_PRESETS[nextRole] || {};
+  const handleDemoRoleSelect = async (e) => {
+    const presetKey = e.target.value;
+    if (!presetKey || !canUseDemoSwitcher) return;
+
+    const preset = DEMO_POST_PRESETS.find((p) => p.key === presetKey);
+    if (!preset) return;
+
     setDemoDesignation(preset.designation || '');
     setDemoDepartment(preset.department || '');
     setSwitchingRole(true);
 
-    const res = await switchDemoRole(nextRole, {
+    const res = await switchDemoRole(preset.role, {
       designation: preset.designation,
       department: preset.department,
+      committees: preset.committees,
     });
     setSwitchingRole(false);
 
     if (res.success) {
-      toast.success(`Switched active demo role to ${preset.label || nextRole}`);
+      toast.success(`Switched active demo view to ${preset.label}`);
       navigate('/home', { replace: true });
     } else {
       toast.error(res.message || 'Unable to switch demo role');
@@ -205,18 +211,15 @@ const Profile = () => {
                   <select
                     id="demo-role-select"
                     disabled={switchingRole}
-                    value={user?.role || 'student'}
+                    value={activeProfileKey}
                     onChange={handleDemoRoleSelect}
                     className="w-full rounded-lg border border-brand-300 dark:border-brand-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
                   >
-                    {ROLES.map((roleKey) => {
-                      const preset = DEMO_ROLE_PRESETS[roleKey];
-                      return (
-                        <option key={roleKey} value={roleKey}>
-                          {preset?.label || roleKey} ({roleKey}) — {preset?.designation || roleKey} · {preset?.department || 'General'}
-                        </option>
-                      );
-                    })}
+                    {DEMO_POST_PRESETS.map((preset) => (
+                      <option key={preset.key} value={preset.key}>
+                        {preset.label} ({preset.role}) — {preset.designation} · {preset.department}
+                      </option>
+                    ))}
                   </select>
                 </div>
 

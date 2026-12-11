@@ -84,13 +84,14 @@ export const useAuthStore = create((set, get) => {
       set({ user: updatedUser });
     },
 
-    switchDemoRole: async (role, { designation, department } = {}) => {
+    switchDemoRole: async (role, { designation, department, committees } = {}) => {
       set({ isLoading: true });
       try {
         const res = await api.post('/auth/demo-switch-role', {
           role,
           ...(designation ? { designation } : {}),
           ...(department ? { department } : {}),
+          ...(Array.isArray(committees) ? { committees } : {}),
         });
         const { user, token } = res.data;
         get().setAuth(user, token);

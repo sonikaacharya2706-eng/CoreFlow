@@ -335,7 +335,7 @@ export const demoSwitchRole = async (req, res, next) => {
       });
     }
 
-    const { role, designation, department } = req.body;
+    const { role, designation, department, committees } = req.body;
     if (!role || !ROLES.includes(role)) {
       return res.status(400).json({
         success: false,
@@ -352,7 +352,11 @@ export const demoSwitchRole = async (req, res, next) => {
       typeof department === 'string' && department.trim()
         ? department.trim()
         : preset.department || req.user.department || '';
-    const nextCommittees = Array.isArray(preset.committees) ? preset.committees : [];
+    const nextCommittees = Array.isArray(committees)
+      ? committees.map((c) => String(c).trim()).filter(Boolean)
+      : Array.isArray(preset.committees)
+      ? preset.committees
+      : [];
 
     const token = generateToken(req.user._id, role, {
       activeRole: role,
