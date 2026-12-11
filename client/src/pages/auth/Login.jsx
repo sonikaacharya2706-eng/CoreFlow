@@ -12,7 +12,6 @@ const Login = () => {
 
   const [loading, setLoading] = useState(false);
   const [gisReady, setGisReady] = useState(false);
-  const [gisError, setGisError] = useState('');
   const [clientId, setClientId] = useState(() => {
     const envClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
     return isValidGoogleClientId(envClientId) ? envClientId.trim() : '';
@@ -74,15 +73,11 @@ const Login = () => {
         shape: 'rectangular',
       });
       setGisReady(true);
-      setGisError('');
     };
 
-    setGisError('');
     loadGoogleIdentity()
       .then(initGisButton)
-      .catch((error) => {
-        if (active) setGisError(error.message);
-      });
+      .catch(() => {});
 
     return () => {
       active = false;
@@ -115,7 +110,7 @@ const Login = () => {
           className={`flex justify-center ${gisReady ? 'min-h-[44px]' : 'hidden'}`}
         />
 
-        {isValidGoogleClientId(clientId) && !gisReady && !gisError && (
+        {isValidGoogleClientId(clientId) && !gisReady && (
           <button
             type="button"
             disabled={loading}
@@ -148,16 +143,6 @@ const Login = () => {
           <p className="text-center text-xs text-slate-500">Verifying Google ID token...</p>
         )}
 
-        {!isValidGoogleClientId(clientId) && (
-          <p className="text-center text-xs text-slate-400">
-            Google Sign-In is not configured for this environment.
-          </p>
-        )}
-        {gisError && (
-          <p className="text-center text-xs text-slate-400">
-            Google Sign-In is unavailable.
-          </p>
-        )}
       </div>
 
     </div>
