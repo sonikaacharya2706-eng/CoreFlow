@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import api from '../../api/axios';
 import { useAuthStore } from '../../store/authStore';
@@ -7,16 +7,12 @@ import { isValidGoogleClientId, loadGoogleIdentity } from '../../utils/googleIde
 
 const Login = () => {
   const navigate = useNavigate();
-  const { login, loginWithGoogle } = useAuthStore();
+  const { loginWithGoogle } = useAuthStore();
   const googleBtnRef = useRef(null);
 
   const [loading, setLoading] = useState(false);
   const [gisReady, setGisReady] = useState(false);
   const [gisError, setGisError] = useState('');
-  const [formData, setFormData] = useState({
-    email: '',
-    password: '',
-  });
   const [clientId, setClientId] = useState(() => {
     const envClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
     return isValidGoogleClientId(envClientId) ? envClientId.trim() : '';
@@ -102,38 +98,6 @@ const Login = () => {
     }
   };
 
-  const handleChange = (event) => {
-    setFormData((current) => ({
-      ...current,
-      [event.target.name]: event.target.value,
-    }));
-  };
-
-  const handleSubmit = async (event) => {
-    event.preventDefault();
-
-    if (!formData.email.trim() || !formData.password) {
-      toast.error('Please enter your institutional email and password.');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const result = await login(
-        formData.email.trim().toLowerCase(),
-        formData.password
-      );
-      if (!result.success) {
-        toast.error(result.message || 'Login failed');
-        return;
-      }
-      toast.success(`Welcome, ${result.user.name}!`);
-      navigate('/dashboard');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   return (
     <div>
       <div className="mb-6 text-center">
@@ -184,54 +148,6 @@ const Login = () => {
           <p className="text-center text-xs text-slate-500">Verifying Google ID token...</p>
         )}
 
-        {isValidGoogleClientId(clientId) && gisReady && (
-          <div className="relative flex py-1 items-center">
-            <div className="flex-grow border-t border-slate-200 dark:border-slate-700" />
-            <span className="flex-shrink mx-3 text-[11px] text-slate-400 uppercase tracking-wider font-semibold">
-              Or use institutional account
-            </span>
-            <div className="flex-grow border-t border-slate-200 dark:border-slate-700" />
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-3">
-          <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-              Institutional Email
-            </label>
-            <input
-              type="email"
-              name="email"
-              value={formData.email}
-              onChange={handleChange}
-              autoComplete="email"
-              placeholder="student@institution.edu"
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-              Password
-            </label>
-            <input
-              type="password"
-              name="password"
-              value={formData.password}
-              onChange={handleChange}
-              autoComplete="current-password"
-              placeholder="••••••••"
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full rounded-lg bg-brand-600 hover:bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white transition disabled:opacity-60"
-          >
-            {loading ? 'Signing in...' : 'Sign in'}
-          </button>
-        </form>
-
         {!isValidGoogleClientId(clientId) && (
           <p className="text-center text-xs text-slate-400">
             Google Sign-In is not configured for this environment.
@@ -239,17 +155,11 @@ const Login = () => {
         )}
         {gisError && (
           <p className="text-center text-xs text-slate-400">
-            Google Sign-In is unavailable. Use your institutional account below.
+            Google Sign-In is unavailable.
           </p>
         )}
       </div>
 
-      <div className="mt-5 text-center text-xs text-slate-500">
-        New student?{' '}
-        <Link to="/register" className="text-brand-600 dark:text-brand-400 font-semibold hover:underline">
-          Register
-        </Link>
-      </div>
     </div>
   );
 };
