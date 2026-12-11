@@ -48,11 +48,12 @@ app.set('trust proxy', 1);
 // Initialize Socket.io
 initSocket(server);
 
-// Security Headers
+// Security Headers (configured for Google Identity Services ID-token button & popup)
 app.use(
   helmet({
     crossOriginResourcePolicy: { policy: 'cross-origin' },
     crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     contentSecurityPolicy: {
       directives: {
         ...helmet.contentSecurityPolicy.getDefaultDirectives(),

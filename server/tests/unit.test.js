@@ -53,6 +53,7 @@ describe('CORS configuration', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers['access-control-allow-origin']).toBe('http://peerpulse.test');
+    expect(response.headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
   });
 
   it('continues to reject unconfigured cross-origin requests', async () => {
