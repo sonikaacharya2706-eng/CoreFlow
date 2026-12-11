@@ -52,6 +52,7 @@ initSocket(server);
 app.use(
   helmet({
     crossOriginResourcePolicy: { policy: 'cross-origin' },
+    crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
     contentSecurityPolicy: {
       directives: {
         ...helmet.contentSecurityPolicy.getDefaultDirectives(),
@@ -63,7 +64,8 @@ app.use(
           "'unsafe-inline'",
         ],
         'frame-src': ["'self'", 'https://accounts.google.com/gsi/'],
-        'connect-src': ["'self'", 'https://accounts.google.com/gsi/'],
+        'connect-src': ["'self'", 'https://accounts.google.com/gsi/', 'ws:', 'wss:'],
+        'img-src': ["'self'", 'data:', 'blob:', 'https:'],
       },
     },
   })
