@@ -7,6 +7,20 @@ import { notify } from '../services/notificationService.js';
 import { generateVisitorPassCode } from '../services/attendanceCrypto.js';
 import { generateQRCodeBuffer, generateQRCodeDataURL } from '../utils/qr.js';
 
+const buildVisitorQrPayload = (visitor) =>
+  JSON.stringify({
+    sandbox: true,
+    system: 'CoreFlow',
+    type: 'visitor_pass',
+    passId: String(visitor._id || ''),
+    passCode: visitor.passCode || '',
+    visitorName: visitor.name || '',
+    host: visitor.personToMeet?.name || 'Campus Host',
+    visitDate: visitor.expectedDate
+      ? new Date(visitor.expectedDate).toISOString().split('T')[0]
+      : new Date().toISOString().split('T')[0],
+  });
+
 // @desc    Register a new visitor or pre-register by host
 // @route   POST /api/visitors
 // @access  Private (security, faculty, student, admin)
@@ -82,6 +96,19 @@ export const registerVisitor = async (req, res, next) => {
       .populate('personToMeet', 'name email department phone')
       .populate('registeredBy', 'name email role');
 
+    const populatedObj =
+      typeof populated?.toObject === 'function'
+        ? populated.toObject()
+        : populated || visitor?.toObject?.() || visitor;
+
+    const qrPayload = buildVisitorQrPayload(populatedObj);
+    let qrDataUrl = '';
+    try {
+      qrDataUrl = await generateQRCodeDataURL(qrPayload);
+    } catch {
+      qrDataUrl = '';
+    }
+
     await logAudit(req, 'REGISTER_VISITOR', 'Visitor', visitor._id, {
       passCode,
       name,
@@ -92,7 +119,7 @@ export const registerVisitor = async (req, res, next) => {
     if (req.user.role === 'security') {
       await notify(resolvedHostId, {
         title: 'Visitor Registered to Meet You',
-        message: `${name} has registered at security gate to meet you for: '${purpose}'. Pass: ${passCode}`,
+        message: `${name} has registered at security gate to meet you for: '${finalPurpose}'. Pass: ${passCode}`,
         type: 'visitor',
         link: '/m3/visitors/on-campus',
         sendEmailAlert: true,
@@ -101,7 +128,11 @@ export const registerVisitor = async (req, res, next) => {
 
     res.status(201).json({
       success: true,
-      data: populated,
+      data: {
+        ...populatedObj,
+        qrPayload,
+        qrDataUrl,
+      },
       message: 'Visitor registered successfully',
     });
   } catch (error) {
@@ -183,7 +214,17 @@ export const scanVisitorPass = async (req, res, next) => {
       });
     }
 
-    const cleanPassCode = passCode.toUpperCase().trim();
+    let rawPassInput = String(passCode || '').trim();
+    if (rawPassInput.startsWith('{')) {
+      try {
+        const parsed = JSON.parse(rawPassInput);
+        if (parsed?.passCode) rawPassInput = String(parsed.passCode).trim();
+      } catch {
+        // Keep raw string if not valid JSON
+      }
+    }
+
+    const cleanPassCode = rawPassInput.toUpperCase().trim();
     const visitor = await Visitor.findOne({ passCode: cleanPassCode }).populate(
       'personToMeet',
       'name email department phone'
@@ -295,11 +336,12 @@ export const getVisitorPassQR = async (req, res, next) => {
       });
     }
 
-    // Generate PNG Buffer
-    const qrBuffer = await generateQRCodeBuffer(visitor.passCode);
+    // Generate PNG Buffer encoding the full Sandbox Visitor Pass payload
+    const qrPayload = buildVisitorQrPayload(visitor);
+    const qrBuffer = await generateQRCodeBuffer(qrPayload);
 
     res.setHeader('Content-Type', 'image/png');
-    res.setHeader('Content-Disposition', `inline; filename="pass_${visitor.passCode}.png"`);
+    res.setHeader('Content-Disposition', `attachment; filename="Visitor_Pass_${visitor.passCode}.png"`);
     res.send(qrBuffer);
   } catch (error) {
     next(error);

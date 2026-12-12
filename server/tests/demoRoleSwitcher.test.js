@@ -243,4 +243,57 @@ describe('Demo-Only Role Switcher (Email-Gated Security & RBAC)', () => {
     expect(dirRes.body.data[0].phone).toBeUndefined();
     expect(dirRes.body.data[0].password).toBeUndefined();
   });
+
+  it('generates a scannable Sandbox Visitor QR pass on creation and requires JWT for /api/visitors/:id/pass', async () => {
+    const visitorId = makeId();
+    const hostId = makeId();
+    const mockVisitor = {
+      _id: visitorId,
+      name: 'Priya Sharma',
+      phone: '+91 9876543210',
+      purpose: 'Friend / Family',
+      passCode: 'UBXEWWCZ6R',
+      personToMeet: { _id: hostId, name: 'Dr. Evelyn Shaw', department: 'Administration' },
+      registeredBy: regularUser._id,
+      expectedDate: new Date('2026-12-12T00:00:00Z'),
+      status: 'expected',
+      toObject() {
+        return { ...this };
+      },
+    };
+
+    vi.spyOn(Visitor, 'create').mockResolvedValue(mockVisitor);
+    vi.spyOn(Visitor, 'findById').mockReturnValue(makeQuery(mockVisitor));
+
+    const studentToken = generateToken(regularUser._id, 'student');
+    const createRes = await request(app)
+      .post('/api/visitors')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({
+        name: 'Priya Sharma',
+        phone: '+91 9876543210',
+        purpose: 'Friend / Family',
+        personToMeet: hostId,
+        idProofType: 'National ID',
+        idProofNumber: 'IND-1234',
+      });
+
+    expect(createRes.status).toBe(201);
+    expect(createRes.body.data.qrDataUrl).toMatch(/^data:image\/png;base64,/);
+    const parsedPayload = JSON.parse(createRes.body.data.qrPayload);
+    expect(parsedPayload.sandbox).toBe(true);
+    expect(parsedPayload.passCode).toBe('UBXEWWCZ6R');
+    expect(parsedPayload.passId).toBe(visitorId);
+
+    // Unauthenticated pass download fails cleanly with 401
+    const unauthPass = await request(app).get(`/api/visitors/${visitorId}/pass`);
+    expect(unauthPass.status).toBe(401);
+
+    // Authenticated pass download succeeds with image/png
+    const authPass = await request(app)
+      .get(`/api/visitors/${visitorId}/pass`)
+      .set('Authorization', `Bearer ${studentToken}`);
+    expect(authPass.status).toBe(200);
+    expect(authPass.headers['content-type']).toContain('image/png');
+  });
 });

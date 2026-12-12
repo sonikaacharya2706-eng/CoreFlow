@@ -8,6 +8,17 @@ import { Users, QrCode, Download, CheckCircle2, UserCheck } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { FALLBACK_STAFF_DIRECTORY } from '../../app/permissions';
 
+const VISIT_CATEGORY_OPTIONS = [
+  'Friend / Family',
+  'Parent / Guardian',
+  'Academic / Guest Lecture',
+  'Placement / Recruiter',
+  'Official / Accreditation',
+  'Vendor / Maintenance',
+  'Alumni',
+  'Campus Event Guest',
+];
+
 const VisitorRegister = () => {
   const user = useAuthStore((state) => state.user);
   const [searchParams] = useSearchParams();
@@ -15,13 +26,16 @@ const VisitorRegister = () => {
 
   const [hosts, setHosts] = useState([]);
   const [createdVisitor, setCreatedVisitor] = useState(null);
+  const [qrPreviewSrc, setQrPreviewSrc] = useState('');
+  const [downloadingPass, setDownloadingPass] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const [form, setForm] = useState({
     name: '',
     phone: '',
     email: '',
-    purpose: '',
+    visitCategory: 'Friend / Family',
+    purpose: 'Friend / Family',
     personToMeet: '',
     idProofType: 'Driver License',
     idProofNumber: '',
@@ -44,21 +58,54 @@ const VisitorRegister = () => {
     fetchHosts();
   }, []);
 
+  useEffect(() => {
+    let revokeUrl = null;
+    const loadAuthenticatedQr = async () => {
+      if (!createdVisitor) {
+        setQrPreviewSrc('');
+        return;
+      }
+      if (createdVisitor.qrDataUrl) {
+        setQrPreviewSrc(createdVisitor.qrDataUrl);
+        return;
+      }
+      try {
+        const token = localStorage.getItem('token');
+        const res = await fetch(`${apiBase}/api/visitors/${createdVisitor._id}/pass`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          credentials: 'include',
+        });
+        if (!res.ok) return;
+        const blob = await res.blob();
+        revokeUrl = URL.createObjectURL(blob);
+        setQrPreviewSrc(revokeUrl);
+      } catch {
+        setQrPreviewSrc('');
+      }
+    };
+    loadAuthenticatedQr();
+    return () => {
+      if (revokeUrl) URL.revokeObjectURL(revokeUrl);
+    };
+  }, [createdVisitor]);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     try {
       const res = await api.post('/visitors', {
         ...form,
+        purpose: form.purpose.trim() || form.visitCategory || 'Friend / Family',
         ...(eventRequestId ? { eventRequestId } : {}),
       });
       setCreatedVisitor(res.data);
-      toast.success('Visitor pass generated successfully!');
+      toast.success('Sandbox visitor pass generated successfully!');
       setForm({
         name: '',
         phone: '',
         email: '',
-        purpose: '',
+        visitCategory: 'Friend / Family',
+        purpose: 'Friend / Family',
         personToMeet: hosts[0]?._id || '',
         idProofType: 'Driver License',
         idProofNumber: '',
@@ -68,6 +115,58 @@ const VisitorRegister = () => {
       toast.error(err.message || 'Failed to register visitor');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleDownloadPass = async () => {
+    if (!createdVisitor) return;
+    setDownloadingPass(true);
+    try {
+      const token = localStorage.getItem('token');
+      const res = await fetch(`${apiBase}/api/visitors/${createdVisitor._id}/pass`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: 'include',
+      });
+      if (res.ok) {
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.download = `Visitor_Pass_${createdVisitor.passCode}.png`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(blobUrl);
+        toast.success(`Downloaded Visitor_Pass_${createdVisitor.passCode}.png`);
+        return;
+      }
+
+      if (createdVisitor.qrDataUrl) {
+        const link = document.createElement('a');
+        link.href = createdVisitor.qrDataUrl;
+        link.download = `Visitor_Pass_${createdVisitor.passCode}.png`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        toast.success(`Downloaded Visitor_Pass_${createdVisitor.passCode}.png`);
+        return;
+      }
+
+      const errBody = await res.json().catch(() => ({}));
+      toast.error(errBody.message || 'Failed to download QR pass');
+    } catch (err) {
+      if (createdVisitor.qrDataUrl) {
+        const link = document.createElement('a');
+        link.href = createdVisitor.qrDataUrl;
+        link.download = `Visitor_Pass_${createdVisitor.passCode}.png`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      } else {
+        toast.error(err.message || 'Failed to download QR pass');
+      }
+    } finally {
+      setDownloadingPass(false);
     }
   };
 
@@ -93,17 +192,29 @@ const VisitorRegister = () => {
         <Card className="bg-gradient-to-tr from-brand-50 to-teal-50 dark:from-slate-800 dark:to-slate-800/60 border-brand-200 dark:border-brand-800">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-6">
             <div className="space-y-2 text-center sm:text-left">
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-                Pass Active
-              </span>
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                  Pass Active
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-brand-100 text-brand-800 dark:bg-brand-950/60 dark:text-brand-300">
+                  Sandbox Pass QR
+                </span>
+              </div>
               <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100">
                 Visitor: {createdVisitor.name}
               </h3>
               <p className="text-xs text-slate-600 dark:text-slate-300">
-                Host: {createdVisitor.personToMeet?.name} ({createdVisitor.personToMeet?.department})
+                Host: {createdVisitor.personToMeet?.name || 'Campus Host'}
+                {createdVisitor.personToMeet?.department ? ` (${createdVisitor.personToMeet.department})` : ''}
               </p>
               <p className="text-xs text-slate-600 dark:text-slate-300">
-                Purpose: {createdVisitor.purpose}
+                Purpose: {createdVisitor.purpose} · Visit Date:{' '}
+                {createdVisitor.expectedDate
+                  ? new Date(createdVisitor.expectedDate).toLocaleDateString()
+                  : new Date().toLocaleDateString()}
+              </p>
+              <p className="text-[11px] font-mono text-slate-500">
+                Pass ID: {createdVisitor._id}
               </p>
 
               <div className="pt-2">
@@ -117,20 +228,29 @@ const VisitorRegister = () => {
             </div>
 
             <div className="flex flex-col items-center">
-              <div className="p-3 bg-white rounded-xl shadow-md border border-slate-200 mb-2">
-                <img
-                  src={`${apiBase}/api/visitors/${createdVisitor._id}/pass`}
-                  alt="Visitor Pass QR"
-                  className="h-32 w-32"
-                />
+              <div className="p-3 bg-white rounded-xl shadow-md border border-slate-200 mb-2 flex items-center justify-center min-h-[9.5rem] min-w-[9.5rem]">
+                {qrPreviewSrc ? (
+                  <img
+                    src={qrPreviewSrc}
+                    alt={`Sandbox QR for pass ${createdVisitor.passCode}`}
+                    className="h-32 w-32 object-contain"
+                  />
+                ) : (
+                  <QrCode className="h-24 w-24 text-brand-600" />
+                )}
               </div>
-              <a
-                href={`${apiBase}/api/visitors/${createdVisitor._id}/pass`}
-                download={`Visitor_Pass_${createdVisitor.passCode}.png`}
-                className="text-xs font-semibold text-brand-600 dark:text-brand-400 hover:underline flex items-center gap-1"
+              <span className="text-[10px] font-medium text-slate-500 mb-1.5">
+                Sandbox QR • Demo Verification
+              </span>
+              <button
+                type="button"
+                onClick={handleDownloadPass}
+                disabled={downloadingPass}
+                className="text-xs font-semibold text-brand-600 dark:text-brand-400 hover:underline flex items-center gap-1 disabled:opacity-50"
               >
-                <Download className="h-3.5 w-3.5" /> Download QR Pass
-              </a>
+                <Download className="h-3.5 w-3.5" />
+                {downloadingPass ? 'Downloading...' : 'Download QR Pass'}
+              </button>
             </div>
           </div>
         </Card>
@@ -251,18 +371,47 @@ const VisitorRegister = () => {
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-              Purpose of Visit *
-            </label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. Guest Lecture, Lab Inspection, Vendor Meeting"
-              value={form.purpose}
-              onChange={(e) => setForm({ ...form, purpose: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Visitor Category / Visit Type *
+              </label>
+              <select
+                value={form.visitCategory}
+                onChange={(e) => {
+                  const nextCat = e.target.value;
+                  setForm((prev) => ({
+                    ...prev,
+                    visitCategory: nextCat,
+                    purpose:
+                      !prev.purpose || VISIT_CATEGORY_OPTIONS.includes(prev.purpose)
+                        ? nextCat
+                        : prev.purpose,
+                  }));
+                }}
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              >
+                {VISIT_CATEGORY_OPTIONS.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Purpose of Visit *
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Friend / Family, Guest Lecture, Vendor Meeting"
+                value={form.purpose}
+                onChange={(e) => setForm({ ...form, purpose: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+            </div>
           </div>
 
           <div className="flex justify-end pt-3">

@@ -49,6 +49,33 @@ const VisitorsOnCampus = () => {
       ? import.meta.env.VITE_API_URL.replace(/\/api\/?$/, '')
       : '';
 
+  const handleDownloadPass = async (visitor) => {
+    try {
+      const token = localStorage.getItem('token');
+      const res = await fetch(`${apiBase}/api/visitors/${visitor._id}/pass`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: 'include',
+      });
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        toast.error(errBody.message || 'Not authorized to download pass');
+        return;
+      }
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = `Visitor_Pass_${visitor.passCode}.png`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(blobUrl);
+      toast.success(`Downloaded Visitor_Pass_${visitor.passCode}.png`);
+    } catch (err) {
+      toast.error(err.message || 'Failed to download QR pass');
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -166,15 +193,14 @@ const VisitorsOnCampus = () => {
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-right">
-                      <a
-                        href={`${apiBase}/api/visitors/${v._id}/pass`}
-                        target="_blank"
-                        rel="noreferrer"
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadPass(v)}
                         className="p-1.5 inline-block text-brand-600 dark:text-brand-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
-                        title="Download Pass QR"
+                        title="Download Sandbox Pass QR"
                       >
                         <Download className="h-4 w-4" />
-                      </a>
+                      </button>
                     </td>
                   </tr>
                 ))}

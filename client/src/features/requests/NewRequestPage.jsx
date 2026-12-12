@@ -148,6 +148,7 @@ const NewRequestPage = () => {
   const [visitorName, setVisitorName] = useState('');
   const [visitorPhone, setVisitorPhone] = useState('');
   const [visitDate, setVisitDate] = useState('');
+  const [visitCategory, setVisitCategory] = useState('Friend / Family');
   const [hostelBlock, setHostelBlock] = useState('Block-A');
   const [hostelRoom, setHostelRoom] = useState('');
   const [departureDate, setDepartureDate] = useState('');
@@ -374,6 +375,7 @@ const NewRequestPage = () => {
       details.visitorName = visitorName.trim();
       details.visitorPhone = visitorPhone.trim();
       details.visitDate = visitDate;
+      details.visitCategory = visitCategory;
     } else if (type === 'hostel_leave') {
       details.hostelBlock = hostelBlock;
       details.roomNumber = hostelRoom.trim();
@@ -808,26 +810,46 @@ const NewRequestPage = () => {
 
               {type === 'visitor_entry' && (
                 <div className="space-y-4 pt-2 border-t border-slate-100 dark:border-slate-800">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      Person to Meet *
-                    </label>
-                    <select
-                      value={personToMeetId}
-                      onChange={(e) => setPersonToMeetId(e.target.value)}
-                      required
-                      className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-                    >
-                      {hosts.length === 0 ? (
-                        <option value="">Loading institutional directory...</option>
-                      ) : (
-                        hosts.map((h) => (
-                          <option key={h._id} value={h._id}>
-                            {h.name} — {h.designation || h.role} ({h.department || h.sector || 'Campus'})
-                          </option>
-                        ))
-                      )}
-                    </select>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Person to Meet *
+                      </label>
+                      <select
+                        value={personToMeetId}
+                        onChange={(e) => setPersonToMeetId(e.target.value)}
+                        required
+                        className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                      >
+                        {hosts.length === 0 ? (
+                          <option value="">Loading institutional directory...</option>
+                        ) : (
+                          hosts.map((h) => (
+                            <option key={h._id} value={h._id}>
+                              {h.name} — {h.designation || h.role} ({h.department || h.sector || 'Campus'})
+                            </option>
+                          ))
+                        )}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Visitor Category / Visit Type
+                      </label>
+                      <select
+                        value={visitCategory}
+                        onChange={(e) => setVisitCategory(e.target.value)}
+                        className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                      >
+                        <option value="Friend / Family">Friend / Family</option>
+                        <option value="Parent / Guardian">Parent / Guardian</option>
+                        <option value="Academic / Guest Lecture">Academic / Guest Lecture</option>
+                        <option value="Placement / Recruiter">Placement / Recruiter</option>
+                        <option value="Official / Accreditation">Official / Accreditation</option>
+                        <option value="Vendor / Maintenance">Vendor / Maintenance</option>
+                        <option value="Alumni">Alumni</option>
+                      </select>
+                    </div>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
