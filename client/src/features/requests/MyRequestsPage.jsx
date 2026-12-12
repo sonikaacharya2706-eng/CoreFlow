@@ -21,7 +21,6 @@ const TYPE_LABELS = {
   academic_grievance: 'Academic Grievance',
   sensitive_grievance: 'Sensitive Grievance',
   maintenance: 'Maintenance',
-  lost_item_claim: 'Lost Item Claim',
 };
 
 const MyRequestsPage = () => {
@@ -39,7 +38,7 @@ const MyRequestsPage = () => {
             ...(statusFilter ? { status: statusFilter } : {}),
           },
         });
-        setRequests(res.data || []);
+        setRequests((res.data || []).filter((item) => item.type !== 'lost_item_claim'));
       } catch {
         setRequests([]);
       } finally {

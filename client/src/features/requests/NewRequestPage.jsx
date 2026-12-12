@@ -8,7 +8,6 @@ import {
   FileWarning,
   ShieldAlert,
   Wrench,
-  PackageSearch,
   ArrowRight,
   CheckCircle2,
   ArrowLeft,
@@ -53,12 +52,6 @@ const REQUEST_TYPE_OPTIONS = [
     label: 'Facility / Maintenance',
     description: 'Electrical, plumbing, Wi-Fi, HVAC, or equipment repair.',
     icon: Wrench,
-  },
-  {
-    value: 'lost_item_claim',
-    label: 'Lost Item Claim',
-    description: 'Claim verification routed through Campus Security.',
-    icon: PackageSearch,
   },
 ];
 
@@ -188,7 +181,11 @@ const NewRequestPage = () => {
       setAnalysis(data);
 
       const cls = data?.classification || {};
-      if (!cls.fallback && cls.suggestedType && cls.suggestedType !== 'general') {
+      if (
+        !cls.fallback &&
+        cls.suggestedType &&
+        REQUEST_TYPE_OPTIONS.some((opt) => opt.value === cls.suggestedType)
+      ) {
         handleTypeChange(cls.suggestedType);
       }
       if (cls.isSensitive) {
