@@ -22,6 +22,13 @@ import Button from '../../components/common/Button';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import { useAuthStore } from '../../store/authStore';
 import { hasPermission } from '../../app/permissions';
+import MyCanteenOrdersPage from './MyCanteenOrdersPage';
+
+const DEMO_FALLBACK_MENU = [
+  { _id: 'demo-dosa', name: 'Masala Dosa', description: 'Crisp dosa with coconut chutney & sambar', price: 55, category: 'breakfast', stock: 25, availability: true, prepMinutes: 10, isDemoFixture: true },
+  { _id: 'demo-thali', name: 'Campus Executive Thali', description: 'Seasonal sabzi, dal, chapati, rice & curd', price: 110, category: 'lunch', stock: 30, availability: true, prepMinutes: 12, isDemoFixture: true },
+  { _id: 'demo-coffee', name: 'Filter Coffee', description: 'Freshly brewed hot filter coffee', price: 25, category: 'beverages', stock: 40, availability: true, prepMinutes: 5, isDemoFixture: true },
+];
 
 const CATEGORIES = ['all', 'breakfast', 'lunch', 'snacks', 'beverages', 'meals', 'desserts'];
 const PICKUP_SLOTS = [
@@ -33,9 +40,12 @@ const PICKUP_SLOTS = [
   '04:30 PM - 04:45 PM',
 ];
 
-const CanteenMenuOrderPage = () => {
+const CanteenMenuOrderPage = ({ initialTab = 'menu' }) => {
   const user = useAuthStore((s) => s.user);
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [items, setItems] = useState([]);
+  const [isDemoCatalog, setIsDemoCatalog] = useState(false);
+  const [activeOrdersCount, setActiveOrdersCount] = useState(0);
   const [meta, setMeta] = useState({ maxUnpaidCashOrders: 2, largeOrderPrepayThreshold: 500 });
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -53,19 +63,35 @@ const CanteenMenuOrderPage = () => {
 
   const fetchMenu = async () => {
     try {
-      const [menuRes, evRes] = await Promise.all([
+      const [menuRes, evRes, mineRes] = await Promise.all([
         api.get('/canteen/menu'),
         api.get('/canteen/catering/events').catch(() => ({ data: { events: [] } })),
+        api.get('/canteen/orders/mine').catch(() => ({ data: [] })),
       ]);
-      setItems(menuRes.data || []);
+      const liveItems = menuRes.data || [];
+      if (liveItems.length === 0 && import.meta.env.VITE_DEMO_FALLBACK !== 'false') {
+        setItems(DEMO_FALLBACK_MENU);
+        setIsDemoCatalog(true);
+      } else {
+        setItems(liveItems);
+        setIsDemoCatalog(false);
+      }
       if (menuRes.meta) setMeta(menuRes.meta);
       setApprovedEvents(evRes.data?.events || []);
+      const activeCnt = (mineRes.data || []).filter((o) =>
+        ['Placed', 'Accepted', 'Preparing', 'Ready'].includes(o.status)
+      ).length;
+      setActiveOrdersCount(activeCnt);
     } catch (err) {
       toast.error(err.message || 'Failed to load canteen menu');
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   useEffect(() => {
     fetchMenu();
@@ -116,6 +142,10 @@ const CanteenMenuOrderPage = () => {
 
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
+    if (isDemoCatalog) {
+      toast.error('Static demo preview catalog shown because no live menu items are seeded yet.');
+      return;
+    }
     if (cartEntries.length === 0) {
       toast.error('Please add at least one item to your cart');
       return;
@@ -144,6 +174,7 @@ const CanteenMenuOrderPage = () => {
       setCart({});
       setNotes('');
       setLinkedEventReqId('');
+      setActiveOrdersCount((c) => c + 1);
       toast.success(`Order placed! Pickup Token: ${res.data?.order?.token || ''}`);
       fetchMenu();
     } catch (err) {
@@ -163,49 +194,90 @@ const CanteenMenuOrderPage = () => {
         <div>
           <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
             <UtensilsCrossed className="w-6 h-6 text-brand-600" />
-            Campus Canteen Menu
+            Order Food — Campus Canteen
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Browse live available dishes, pick a slot, and get your pickup token. Sold-out items are automatically hidden.
+            Menu, cart, pickup slot selection, live token tracker, QR checkout, and personal order history in one place.
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <Link to="/canteen/my-orders">
-            <Button variant="secondary" icon={ClipboardList}>
-              My Orders
-            </Button>
-          </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg bg-slate-100 p-1">
+            <button
+              type="button"
+              onClick={() => setActiveTab('menu')}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold ${
+                activeTab === 'menu' ? 'bg-white shadow text-slate-900' : 'text-slate-600'
+              }`}
+            >
+              Menu & Cart
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('orders')}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 ${
+                activeTab === 'orders' ? 'bg-white shadow text-slate-900' : 'text-slate-600'
+              }`}
+            >
+              <ClipboardList className="w-3.5 h-3.5" />
+              My Orders & Tracker
+              {activeOrdersCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-brand-600 text-white text-[10px]">
+                  {activeOrdersCount}
+                </span>
+              )}
+            </button>
+          </div>
           {hasPermission(user, 'canteen.manage') && (
             <Link to="/canteen/manage">
-              <Button variant="primary">Canteen Console</Button>
+              <Button variant="primary" size="sm">Canteen Console</Button>
             </Link>
           )}
         </div>
       </div>
 
-      {placedOrder && (
-        <Card className="border-emerald-200 bg-emerald-50/70">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0 mt-0.5" />
-              <div>
-                <h2 className="text-base font-bold text-emerald-950">
-                  Order Confirmed — Pickup Token: <span className="font-mono text-lg">{placedOrder.token}</span>
-                </h2>
-                <p className="text-sm text-emerald-800 mt-0.5">
-                  Slot: {placedOrder.pickupTime} • Total: ₹{placedOrder.total} • Payment: {placedOrder.paymentStatus} ({placedOrder.paymentMethod})
-                </p>
+      {activeTab === 'orders' ? (
+        <MyCanteenOrdersPage
+          embedded
+          onBrowseMenu={() => setActiveTab('menu')}
+          onOrdersLoaded={(list) =>
+            setActiveOrdersCount(
+              (list || []).filter((o) =>
+                ['Placed', 'Accepted', 'Preparing', 'Ready'].includes(o.status)
+              ).length
+            )
+          }
+        />
+      ) : (
+        <>
+          {isDemoCatalog && (
+            <Card className="border-amber-200 bg-amber-50/70">
+              <p className="text-xs text-amber-900">
+                <strong>Demo Preview Fallback:</strong> Live menu inventory is currently empty, so sample dishes are previewed. Run the database seed script to enable live checkout and tokens.
+              </p>
+            </Card>
+          )}
+
+          {placedOrder && (
+            <Card className="border-emerald-200 bg-emerald-50/70">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0 mt-0.5" />
+                  <div>
+                    <h2 className="text-base font-bold text-emerald-950">
+                      Order Confirmed — Pickup Token: <span className="font-mono text-lg">{placedOrder.token}</span>
+                    </h2>
+                    <p className="text-sm text-emerald-800 mt-0.5">
+                      Slot: {placedOrder.pickupTime} • Total: ₹{placedOrder.total} • Payment: {placedOrder.paymentStatus} ({placedOrder.paymentMethod})
+                    </p>
+                  </div>
+                </div>
+                <Button variant="primary" size="sm" onClick={() => setActiveTab('orders')}>
+                  Track Token in My Orders
+                </Button>
               </div>
-            </div>
-            <Link to="/canteen/my-orders">
-              <Button variant="primary" size="sm">
-                Track Order
-              </Button>
-            </Link>
-          </div>
-        </Card>
-      )}
+            </Card>
+          )}
 
       {/* Search and Category Filters */}
       <Card>
@@ -496,6 +568,8 @@ const CanteenMenuOrderPage = () => {
           )}
         </Card>
       </div>
+        </>
+      )}
     </div>
   );
 };

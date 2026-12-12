@@ -29,7 +29,6 @@ import InsightsView from '../features/insights/InsightsView';
 import ApprovalRulesPage from '../features/admin/ApprovalRulesPage';
 import AdminWorkflowPlaceholder from '../features/admin/AdminWorkflowPlaceholder';
 import CanteenMenuOrderPage from '../features/canteen/CanteenMenuOrderPage';
-import MyCanteenOrdersPage from '../features/canteen/MyCanteenOrdersPage';
 import CanteenStaffConsolePage from '../features/canteen/CanteenStaffConsolePage';
 import CanteenSalesReportPage from '../features/canteen/CanteenSalesReportPage';
 
@@ -158,11 +157,11 @@ const AppRoutes = () => (
       <Route path="/m5/events/:id/checkin" element={guard('/m5/events/:id/checkin', <EventCheckin />)} />
       <Route path="/m5/checkin" element={guard('/m5/checkin', <EventCheckin />)} />
 
-      {/* Canteen Ordering */}
-      <Route path="/canteen" element={guard('/canteen', <CanteenMenuOrderPage />)} />
-      <Route path="/canteen/order" element={guard('/canteen/order', <CanteenMenuOrderPage />)} />
-      <Route path="/canteen/menu" element={guard('/canteen/menu', <CanteenMenuOrderPage />)} />
-      <Route path="/canteen/my-orders" element={guard('/canteen/my-orders', <MyCanteenOrdersPage />)} />
+      {/* Canteen Ordering (Unified Order Food + My Orders & Live Token Tracker) */}
+      <Route path="/canteen" element={guard('/canteen', <CanteenMenuOrderPage initialTab="menu" />)} />
+      <Route path="/canteen/order" element={guard('/canteen/order', <CanteenMenuOrderPage initialTab="menu" />)} />
+      <Route path="/canteen/menu" element={guard('/canteen/menu', <CanteenMenuOrderPage initialTab="menu" />)} />
+      <Route path="/canteen/my-orders" element={guard('/canteen/my-orders', <CanteenMenuOrderPage initialTab="orders" />)} />
       <Route path="/canteen/manage" element={guard('/canteen/manage', <CanteenStaffConsolePage />)} />
       <Route path="/canteen/reports" element={guard('/canteen/reports', <CanteenSalesReportPage />)} />
 

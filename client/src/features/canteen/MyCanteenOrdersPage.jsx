@@ -28,7 +28,7 @@ const PAYMENT_BADGE = {
   Refunded: 'bg-purple-100 text-purple-800',
 };
 
-const MyCanteenOrdersPage = () => {
+const MyCanteenOrdersPage = ({ embedded = false, onBrowseMenu, onOrdersLoaded }) => {
   const socket = useSocket();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -40,7 +40,9 @@ const MyCanteenOrdersPage = () => {
   const fetchOrders = async () => {
     try {
       const res = await api.get('/canteen/orders/mine');
-      setOrders(res.data || []);
+      const list = res.data || [];
+      setOrders(list);
+      if (typeof onOrdersLoaded === 'function') onOrdersLoaded(list);
     } catch (err) {
       toast.error(err.message || 'Failed to load your canteen orders');
     } finally {
@@ -134,26 +136,28 @@ const MyCanteenOrdersPage = () => {
     }
   };
 
-  if (loading) return <LoadingSpinner fullScreen />;
+  if (loading) return <LoadingSpinner fullScreen={!embedded} />;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-            <ClipboardList className="w-6 h-6 text-brand-600" />
-            My Canteen Orders
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Live pickup tokens, Sandbox QR payments (Razorpay / Cashfree), bulk event catering, cancellations, and feedback.
-          </p>
+      {!embedded && (
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+              <ClipboardList className="w-6 h-6 text-brand-600" />
+              My Canteen Orders
+            </h1>
+            <p className="text-sm text-slate-500 mt-1">
+              Live pickup tokens, Sandbox QR payments (Razorpay / Cashfree), bulk event catering, cancellations, and feedback.
+            </p>
+          </div>
+          <Link to="/canteen/order">
+            <Button variant="primary" icon={UtensilsCrossed}>
+              Browse Menu
+            </Button>
+          </Link>
         </div>
-        <Link to="/canteen/menu">
-          <Button variant="primary" icon={UtensilsCrossed}>
-            Browse Menu
-          </Button>
-        </Link>
-      </div>
+      )}
 
       {orders.length === 0 ? (
         <Card>
@@ -163,9 +167,15 @@ const MyCanteenOrdersPage = () => {
             <p className="text-sm text-slate-500 mt-1 mb-4">
               Order fresh food ahead of breaks and skip the counter rush.
             </p>
-            <Link to="/canteen/menu">
-              <Button variant="primary">Order Now</Button>
-            </Link>
+            {embedded && onBrowseMenu ? (
+              <Button variant="primary" onClick={onBrowseMenu}>
+                Browse Menu & Order
+              </Button>
+            ) : (
+              <Link to="/canteen/order">
+                <Button variant="primary">Order Now</Button>
+              </Link>
+            )}
           </div>
         </Card>
       ) : (

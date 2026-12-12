@@ -372,7 +372,7 @@ const seedDatabase = async () => {
       phone: '+91 9000000030',
     });
 
-    await User.create({
+    const canteenCounter = await User.create({
       name: 'Ramesh Bhandari',
       email: 'canteen.counter@institution.edu',
       password: resolveAccountPassword('SEED_PWD_CANTEEN_COUNTER'),
@@ -384,7 +384,7 @@ const seedDatabase = async () => {
       phone: '+91 9000000035',
     });
 
-    await User.create({
+    const canteenKitchen = await User.create({
       name: 'Suresh Gowda',
       email: 'canteen.kitchen@institution.edu',
       password: resolveAccountPassword('SEED_PWD_CANTEEN_KITCHEN'),
@@ -1375,7 +1375,7 @@ const seedDatabase = async () => {
       },
     ];
 
-    await Event.insertMany(otherEvents);
+    const seededEvents = await Event.insertMany(otherEvents);
     console.log('[Seed] 8 Events seeded (including test event with capacity 2 and active waitlist).');
 
     // 10. NOTIFICATIONS
@@ -1485,13 +1485,512 @@ const seedDatabase = async () => {
       { name: 'Management', slug: 'management', sector: 'management', isOperationalSector: false, head: management._id, headDesignation: 'Trust Member' },
     ]);
 
-    await MenuItem.insertMany(
+    const seededMenu = await MenuItem.insertMany(
       DEFAULT_MENU_ITEMS.map((item) => ({
         ...item,
         updatedBy: canteenManager._id,
       }))
     );
-    console.log('[Seed] Deterministic WorkflowRules, Policies, Grievance Committee, 10 Institutional Departments & Canteen Menu seeded.');
+
+    // 12. DEMO WORKFLOW REQUESTS, APPROVAL STEPS & DELEGATIONS ACROSS ALL SECTORS & STATES
+    const hr = 60 * 60 * 1000;
+    const day = 24 * hr;
+
+    const reqEventPending = await Request.create({
+      requestId: 'REQ-2026-0001',
+      type: 'student_event',
+      title: 'Cloud Native DevOps Bootcamp',
+      requester: students[0]._id,
+      department: 'ISE',
+      sector: 'education',
+      risk: 'medium',
+      status: 'in_review',
+      currentStepOrder: 2,
+      deadline: new Date(Date.now() - 4 * hr), // overdue for urgent Needs My Action
+      citedClause: 'Clause 2.1: Campus Events require Faculty Coordinator endorsement, HOD clearance, and Principal sanction.',
+      details: {
+        description: 'Two-day hands-on Kubernetes and Docker lab for 120 ISE students.',
+        venue: 'Main Campus Auditorium',
+        eventDate: new Date(Date.now() + 10 * day).toISOString().slice(0, 10),
+        startTime: '09:30',
+        endTime: '16:30',
+        capacity: 120,
+        facultyCoordinatorId: faculty3._id,
+      },
+    });
+
+    const reqEventApproved = await Request.create({
+      requestId: 'REQ-2026-0002',
+      type: 'student_event',
+      title: 'Annual Tech Fest & Expo 2026',
+      requester: students[1]._id,
+      department: 'ISE',
+      sector: 'education',
+      risk: 'medium',
+      status: 'approved',
+      currentStepOrder: 3,
+      deadline: new Date(Date.now() + 2 * day),
+      citedClause: 'Clause 2.1: Campus Events approved by Coordinator, HOD, and Principal.',
+      details: {
+        description: 'Flagship technical expo with external industry speakers and bulk lunch catering.',
+        venue: 'Main Campus Auditorium',
+        eventDate: new Date(Date.now() + 7 * day).toISOString().slice(0, 10),
+        startTime: '09:00',
+        endTime: '17:30',
+        capacity: 250,
+        facultyCoordinatorId: faculty1._id,
+        requiresCatering: true,
+        cateringPickupTime: '12:30 PM Lunch Hall',
+      },
+    });
+
+    const reqAttendance = await Request.create({
+      requestId: 'REQ-2026-0003',
+      type: 'attendance_correction',
+      title: 'Hackathon OD Attendance Adjustment (CS-301)',
+      requester: students[2]._id,
+      department: 'ISE',
+      sector: 'education',
+      status: 'in_review',
+      currentStepOrder: 1,
+      deadline: new Date(Date.now() - 2 * hr), // overdue at CA step
+      citedClause: 'Clause 1.4: Official OD attendance requires Class Advisor & HOD approval.',
+      details: {
+        subject: 'Data Structures & Algorithms',
+        missedDate: new Date(Date.now() - 2 * day).toISOString().slice(0, 10),
+        description: 'Represented college at Inter-University Coding Finals.',
+      },
+    });
+
+    const reqPurchaseDept = await Request.create({
+      requestId: 'REQ-2026-0004',
+      type: 'purchase',
+      title: 'Networking Patch Cables & Crimping Kits',
+      requester: techStaff._id,
+      department: 'ISE',
+      sector: 'education',
+      amount: 8500,
+      status: 'approved',
+      currentStepOrder: 2,
+      citedClause: 'Clause 3.1: Purchases up to ₹10,000 require HOD & Office verification.',
+      details: { vendorName: 'Campus IT Supplies Co.', description: '20 Cat6 patch cords + 3 crimping tools.' },
+    });
+
+    const reqPurchaseHigh = await Request.create({
+      requestId: 'REQ-2026-0005',
+      type: 'purchase',
+      title: 'High-Density GPU AI Compute Server',
+      requester: hod._id,
+      department: 'ISE',
+      sector: 'management',
+      amount: 185000,
+      risk: 'high',
+      status: 'in_review',
+      currentStepOrder: 4,
+      deadline: new Date(Date.now() + 36 * hr),
+      citedClause: 'Clause 3.3: Capital expenditure above ₹50,000 requires Management Trust sanction.',
+      details: { vendorName: 'Enterprise Compute Ltd.', description: 'Shared AI research node for final-year projects.' },
+    });
+
+    const reqPurchaseRejected = await Request.create({
+      requestId: 'REQ-2026-0006',
+      type: 'purchase',
+      title: 'Duplicate Audio Mixer Purchase',
+      requester: faculty2._id,
+      department: 'ISE',
+      sector: 'office',
+      amount: 18500,
+      status: 'rejected',
+      currentStepOrder: 2,
+      citedClause: 'Clause 3.2: Purchases between ₹10,001 and ₹50,000 require Office financial clearance.',
+      details: { vendorName: 'SoundPro', description: 'Duplicate request; existing auditorium console functional.' },
+    });
+
+    const reqGrievanceAcad = await Request.create({
+      requestId: 'REQ-2026-0007',
+      type: 'academic_grievance',
+      title: 'Internal Lab Evaluation Re-check Request',
+      requester: students[3]._id,
+      department: 'ISE',
+      sector: 'education',
+      status: 'in_review',
+      currentStepOrder: 1,
+      deadline: new Date(Date.now() + 18 * hr),
+      citedClause: 'Clause 4.1: Academic grievances start with Tutor Guardian review before HOD.',
+      details: { description: 'Marks calculation discrepancy in DBMS practical test.' },
+    });
+
+    const reqGrievanceSensitive = await Request.create({
+      requestId: 'REQ-2026-0008',
+      type: 'sensitive_grievance',
+      title: 'Confidential Harassment & Conduct Report',
+      requester: students[4]._id,
+      department: 'ISE',
+      sector: 'grievance',
+      isSensitive: true,
+      assignedCommittee: 'grievance',
+      risk: 'critical',
+      status: 'in_review',
+      currentStepOrder: 1,
+      deadline: new Date(Date.now() + 12 * hr),
+      citedClause: 'Clause 4.3: Sensitive grievances bypass AI & standard hierarchy and isolate to Grievance Committee.',
+      details: { description: 'Private report strictly scoped to Grievance Committee chair and members.' },
+    });
+
+    const reqHostelLeave = await Request.create({
+      requestId: 'REQ-2026-0009',
+      type: 'hostel_leave',
+      title: 'Weekend Home Outpass (Block-A)',
+      requester: students[5]._id,
+      department: 'hostel',
+      sector: 'hostel',
+      status: 'in_review',
+      currentStepOrder: 1,
+      deadline: new Date(Date.now() + 8 * hr),
+      citedClause: 'Clause 5.1: Resident Warden endorses outpass prior to Chief Warden.',
+      details: { hostelBlock: 'Block-A', roomNo: 'A-204', departureDate: 'Friday 6 PM', returnDate: 'Sunday 8 PM' },
+    });
+
+    const reqHostelComplaint = await Request.create({
+      requestId: 'REQ-2026-0010',
+      type: 'hostel_complaint',
+      title: 'Hostel Block-A Wing 2 Solar Heater Valve Leak',
+      requester: students[6]._id,
+      department: 'hostel',
+      sector: 'hostel',
+      status: 'in_review',
+      currentStepOrder: 1,
+      deadline: new Date(Date.now() + 14 * hr),
+      details: { hostelBlock: 'Block-A', location: 'Floor 2 Washroom' },
+    });
+
+    const reqMaintEscalated = await Request.create({
+      requestId: 'REQ-2026-0011',
+      type: 'maintenance',
+      title: 'Auditorium Main UPS Battery Fault',
+      requester: faculty1._id,
+      department: 'maintenance',
+      sector: 'maintenance',
+      risk: 'high',
+      escalated: true,
+      status: 'escalated',
+      currentStepOrder: 1,
+      deadline: new Date(Date.now() - 8 * hr),
+      citedClause: 'Clause 6.2: Escalated electrical/UPS faults require Maintenance Supervisor dispatch.',
+      details: { location: 'Main Auditorium AV Rack', complaintId: seededComplaints[0]._id },
+    });
+
+    const reqLibrary = await Request.create({
+      requestId: 'REQ-2026-0012',
+      type: 'library_book',
+      title: 'Designing Data-Intensive Applications (Bulk 5 Copies)',
+      requester: faculty3._id,
+      department: 'library',
+      sector: 'library',
+      status: 'in_review',
+      currentStepOrder: 1,
+      deadline: new Date(Date.now() + 20 * hr),
+      details: { bookTitle: 'Designing Data-Intensive Applications', isbn: '978-1449373320', copies: 5 },
+    });
+
+    const reqCertificate = await Request.create({
+      requestId: 'REQ-2026-0013',
+      type: 'certificate_request',
+      title: 'Bonafide & Passport Verification Certificate',
+      requester: students[7]._id,
+      department: 'office',
+      sector: 'office',
+      status: 'in_review',
+      currentStepOrder: 1,
+      deadline: new Date(Date.now() + 24 * hr),
+      details: { certificateType: 'Bonafide Certificate', purpose: 'Passport Renewal' },
+    });
+
+    const reqPlacement = await Request.create({
+      requestId: 'REQ-2026-0014',
+      type: 'placement_activity',
+      title: 'FinTech Campus Recruitment Drive Slot',
+      requester: students[8]._id,
+      department: 'placement',
+      sector: 'placement',
+      status: 'in_review',
+      currentStepOrder: 1,
+      deadline: new Date(Date.now() + 30 * hr),
+      details: { company: 'FinStack Technologies', expectedStudents: 85 },
+    });
+
+    const reqVisitor = await Request.create({
+      requestId: 'REQ-2026-0015',
+      type: 'visitor_entry',
+      title: 'Industry Accreditation Guest Gate Entry',
+      requester: faculty1._id,
+      department: 'security',
+      sector: 'security',
+      status: 'in_review',
+      currentStepOrder: 1,
+      deadline: new Date(Date.now() + 6 * hr),
+      details: { guestName: 'Dr. Anand Kulkarni', gate: 'Main Gate', visitTime: '10:30 AM' },
+    });
+
+    const reqClaim = await Request.create({
+      requestId: 'REQ-2026-0016',
+      type: 'lost_item_claim',
+      title: 'Claim Verification: OnePlus 11R Phone',
+      requester: students[0]._id,
+      department: 'security',
+      sector: 'security',
+      status: 'in_review',
+      currentStepOrder: 1,
+      deadline: new Date(Date.now() + 10 * hr),
+      details: { claimId: seededClaims[0]._id, itemId: seededLf[1]._id },
+    });
+
+    const reqCanteenComplaint = await Request.create({
+      requestId: 'REQ-2026-0017',
+      type: 'canteen_complaint',
+      title: 'Morning Counter Token Display Sync Check',
+      requester: students[1]._id,
+      department: 'canteen',
+      sector: 'canteen',
+      status: 'in_review',
+      currentStepOrder: 1,
+      deadline: new Date(Date.now() + 12 * hr),
+      details: { description: 'Screen delay at north counter during 10:30 AM break.' },
+    });
+
+    await ApprovalStep.insertMany([
+      // REQ-2026-0001 (CA approved, pending HOD overdue)
+      { request: reqEventPending._id, approver: faculty3._id, approverRole: 'faculty', stepLabel: 'Class Advisor', order: 1, decision: 'approved', decidedBy: faculty3._id, decidedAt: new Date(Date.now() - 10 * hr), reason: 'Section schedule verified' },
+      { request: reqEventPending._id, approver: hod._id, approverRole: 'hod', stepLabel: 'HOD ISE', order: 2, decision: 'pending', deadline: new Date(Date.now() - 4 * hr) },
+      { request: reqEventPending._id, approver: principal._id, approverRole: 'principal', stepLabel: 'Principal', order: 3, decision: 'pending', deadline: new Date(Date.now() + 20 * hr) },
+      // REQ-2026-0002 (Fully approved event)
+      { request: reqEventApproved._id, approver: faculty1._id, approverRole: 'faculty', stepLabel: 'Faculty Coordinator', order: 1, decision: 'approved', decidedBy: faculty1._id, decidedAt: new Date(Date.now() - 3 * day), reason: 'Confirmed faculty sponsorship' },
+      { request: reqEventApproved._id, approver: hod._id, approverRole: 'hod', stepLabel: 'HOD ISE', order: 2, decision: 'approved', decidedBy: hod._id, decidedAt: new Date(Date.now() - 2 * day), reason: 'Department approved' },
+      { request: reqEventApproved._id, approver: principal._id, approverRole: 'principal', stepLabel: 'Principal', order: 3, decision: 'approved', decidedBy: principal._id, decidedAt: new Date(Date.now() - 1 * day), reason: 'Approved with bulk catering enabled' },
+      // REQ-2026-0003 (Attendance overdue at CA)
+      { request: reqAttendance._id, approver: faculty3._id, approverRole: 'faculty', stepLabel: 'Class Advisor', order: 1, decision: 'pending', deadline: new Date(Date.now() - 2 * hr) },
+      { request: reqAttendance._id, approver: hod._id, approverRole: 'hod', stepLabel: 'HOD ISE', order: 2, decision: 'pending' },
+      // REQ-2026-0004 (Approved purchase)
+      { request: reqPurchaseDept._id, approver: hod._id, approverRole: 'hod', stepLabel: 'HOD', order: 1, decision: 'approved', decidedBy: hod._id, decidedAt: new Date(Date.now() - 2 * day), reason: 'Within dept lab budget' },
+      { request: reqPurchaseDept._id, approver: office._id, approverRole: 'office', stepLabel: 'Office Verification', order: 2, decision: 'approved', decidedBy: office._id, decidedAt: new Date(Date.now() - 1 * day), reason: 'Invoice verified' },
+      // REQ-2026-0005 (High-value purchase awaiting Management)
+      { request: reqPurchaseHigh._id, approver: hod._id, approverRole: 'hod', stepLabel: 'HOD', order: 1, decision: 'approved', decidedBy: hod._id, decidedAt: new Date(Date.now() - 3 * day), reason: 'Research priority' },
+      { request: reqPurchaseHigh._id, approver: office._id, approverRole: 'office', stepLabel: 'Administrative Officer', order: 2, decision: 'approved', decidedBy: office._id, decidedAt: new Date(Date.now() - 2 * day), reason: 'Quotations checked' },
+      { request: reqPurchaseHigh._id, approver: principal._id, approverRole: 'principal', stepLabel: 'Principal', order: 3, decision: 'approved', decidedBy: principal._id, decidedAt: new Date(Date.now() - 1 * day), reason: 'Recommended for Trust sanction' },
+      { request: reqPurchaseHigh._id, approver: management._id, approverRole: 'management', stepLabel: 'Management Trust', order: 4, decision: 'pending', deadline: new Date(Date.now() + 36 * hr) },
+      // REQ-2026-0006 (Rejected purchase)
+      { request: reqPurchaseRejected._id, approver: hod._id, approverRole: 'hod', stepLabel: 'HOD', order: 1, decision: 'approved', decidedBy: hod._id, decidedAt: new Date(Date.now() - 2 * day), reason: 'Forwarded for stock check' },
+      { request: reqPurchaseRejected._id, approver: office._id, approverRole: 'office', stepLabel: 'Office Verification', order: 2, decision: 'rejected', decidedBy: office._id, decidedAt: new Date(Date.now() - 1 * day), reason: 'Auditorium already holds a spare mixer unit in inventory.' },
+      // REQ-2026-0007 (Academic grievance awaiting TG)
+      { request: reqGrievanceAcad._id, approver: faculty4._id, approverRole: 'faculty', stepLabel: 'Tutor Guardian', order: 1, decision: 'pending', deadline: new Date(Date.now() + 18 * hr) },
+      // REQ-2026-0008 (Sensitive grievance strictly isolated to Dean / Grievance Committee)
+      { request: reqGrievanceSensitive._id, approver: dean._id, approverRole: 'dean', stepLabel: 'Grievance Committee Chair', order: 1, decision: 'pending', deadline: new Date(Date.now() + 12 * hr) },
+      // REQ-2026-0009 & 0010 (Hostel)
+      { request: reqHostelLeave._id, approver: residentWarden._id, approverRole: 'maintenance', stepLabel: 'Resident Warden', order: 1, decision: 'pending', deadline: new Date(Date.now() + 8 * hr) },
+      { request: reqHostelLeave._id, approver: chiefWarden._id, approverRole: 'hod', stepLabel: 'Chief Warden', order: 2, decision: 'pending' },
+      { request: reqHostelComplaint._id, approver: hostelSupervisor._id, approverRole: 'maintenance', stepLabel: 'Hostel Supervisor', order: 1, decision: 'pending', deadline: new Date(Date.now() + 14 * hr) },
+      // REQ-2026-0011 (Escalated Maintenance)
+      { request: reqMaintEscalated._id, approver: maintenanceMain._id, approverRole: 'maintenance', stepLabel: 'Maintenance Supervisor', order: 1, decision: 'pending', deadline: new Date(Date.now() - 8 * hr), escalated: true },
+      // REQ-2026-0012..0017 (Library, Office, Placement, Security, Canteen)
+      { request: reqLibrary._id, approver: libraryAssistant._id, approverRole: 'tech_staff', stepLabel: 'Library Assistant', order: 1, decision: 'pending', deadline: new Date(Date.now() + 20 * hr) },
+      { request: reqLibrary._id, approver: chiefLibrarian._id, approverRole: 'hod', stepLabel: 'Chief Librarian', order: 2, decision: 'pending' },
+      { request: reqCertificate._id, approver: officeAssistant._id, approverRole: 'office', stepLabel: 'Office Assistant', order: 1, decision: 'pending', deadline: new Date(Date.now() + 24 * hr) },
+      { request: reqCertificate._id, approver: registrar._id, approverRole: 'office', stepLabel: 'Registrar', order: 2, decision: 'pending' },
+      { request: reqPlacement._id, approver: placementCoordinator._id, approverRole: 'faculty', stepLabel: 'Placement Coordinator', order: 1, decision: 'pending', deadline: new Date(Date.now() + 30 * hr) },
+      { request: reqPlacement._id, approver: tpo._id, approverRole: 'hod', stepLabel: 'TPO', order: 2, decision: 'pending' },
+      { request: reqVisitor._id, approver: gateSecurity._id, approverRole: 'security', stepLabel: 'Gate Security', order: 1, decision: 'pending', deadline: new Date(Date.now() + 6 * hr) },
+      { request: reqClaim._id, approver: security._id, approverRole: 'security', stepLabel: 'Security In-charge', order: 1, decision: 'pending', deadline: new Date(Date.now() + 10 * hr) },
+      { request: reqCanteenComplaint._id, approver: canteenSupervisor._id, approverRole: 'maintenance', stepLabel: 'Canteen Supervisor', order: 1, decision: 'pending', deadline: new Date(Date.now() + 12 * hr) },
+      { request: reqCanteenComplaint._id, approver: canteenManager._id, approverRole: 'hod', stepLabel: 'Canteen Manager', order: 2, decision: 'pending' },
+    ]);
+
+    await Delegation.create({
+      delegator: principal._id,
+      delegate: dean._id,
+      role: 'principal',
+      startAt: new Date(Date.now() + 3 * day),
+      endAt: new Date(Date.now() + 5 * day),
+      reason: 'Scheduled academic accreditation conference travel',
+      isActive: true,
+    });
+
+    // 13. CANTEEN DEMO ORDERS & PAYMENTS (Active + Collected + Bulk Event Catering)
+    const dosaItem = seededMenu.find((m) => m.name.includes('Dosa')) || seededMenu[0];
+    const comboItem = seededMenu.find((m) => m.name.includes('Thali') || m.name.includes('Tiffin')) || seededMenu[1];
+    const mealBoxItem = seededMenu.find((m) => m.name.includes('Group Meal Box')) || seededMenu[seededMenu.length - 1];
+    const coffeeItem = seededMenu.find((m) => m.name.includes('Coffee')) || seededMenu[2];
+
+    const cOrders = await CanteenOrder.insertMany([
+      {
+        user: students[1]._id,
+        orderType: 'event_catering',
+        linkedRequest: reqEventApproved._id,
+        linkedEvent: seededEvents[0]?._id || null,
+        eventTitle: reqEventApproved.title,
+        routedTo: canteenManager._id,
+        expectedHeadcount: 250,
+        items: [{ menuItem: mealBoxItem._id, name: mealBoxItem.name, price: mealBoxItem.price, quantity: 3, subtotal: mealBoxItem.price * 3 }],
+        total: mealBoxItem.price * 3,
+        pickupTime: '12:30 PM Lunch Hall',
+        token: 'EVT-001',
+        status: 'Accepted',
+        paymentMethod: 'online',
+        paymentStatus: 'Paid',
+        notes: 'Bulk order auto-raised from approved Annual Tech Fest & Expo 2026',
+        statusHistory: [
+          { status: 'Placed', by: students[1]._id, remark: 'Auto-raised on event approval' },
+          { status: 'Accepted', by: canteenManager._id, remark: 'Kitchen prep scheduled' },
+        ],
+      },
+      {
+        user: students[0]._id,
+        items: [{ menuItem: dosaItem._id, name: dosaItem.name, price: dosaItem.price, quantity: 1, subtotal: dosaItem.price }],
+        total: dosaItem.price,
+        pickupTime: '10:30 AM - 10:45 AM',
+        token: 'CNT-001',
+        status: 'Collected',
+        paymentMethod: 'cash',
+        paymentStatus: 'Paid',
+        feedback: { rating: 5, comment: 'Crisp masala dosa and zero counter wait!', submittedAt: new Date() },
+        statusHistory: [
+          { status: 'Placed', by: students[0]._id, remark: 'Order placed (cash)' },
+          { status: 'Ready', by: canteenKitchen._id, remark: 'Ready at counter' },
+          { status: 'Collected', by: canteenCounter._id, remark: 'Collected by student' },
+        ],
+      },
+      {
+        user: faculty1._id,
+        items: [{ menuItem: comboItem._id, name: comboItem.name, price: comboItem.price, quantity: 2, subtotal: comboItem.price * 2 }],
+        total: comboItem.price * 2,
+        pickupTime: '01:00 PM - 01:15 PM',
+        token: 'CNT-002',
+        status: 'Ready',
+        paymentMethod: 'online',
+        paymentStatus: 'Paid',
+        statusHistory: [
+          { status: 'Placed', by: faculty1._id, remark: 'Online Razorpay sandbox' },
+          { status: 'Preparing', by: canteenKitchen._id, remark: 'Cooking' },
+          { status: 'Ready', by: canteenKitchen._id, remark: 'Ready for pickup' },
+        ],
+      },
+      {
+        user: students[2]._id,
+        items: [{ menuItem: coffeeItem._id, name: coffeeItem.name, price: coffeeItem.price, quantity: 2, subtotal: coffeeItem.price * 2 }],
+        total: coffeeItem.price * 2,
+        pickupTime: '03:30 PM - 03:45 PM',
+        token: 'CNT-003',
+        status: 'Preparing',
+        paymentMethod: 'online',
+        paymentStatus: 'Paid',
+        statusHistory: [
+          { status: 'Placed', by: students[2]._id, remark: 'Online Cashfree sandbox' },
+          { status: 'Preparing', by: canteenKitchen._id, remark: 'Brewing fresh' },
+        ],
+      },
+      {
+        user: students[3]._id,
+        items: [{ menuItem: dosaItem._id, name: dosaItem.name, price: dosaItem.price, quantity: 1, subtotal: dosaItem.price }],
+        total: dosaItem.price,
+        pickupTime: 'ASAP (10-15 mins)',
+        token: 'CNT-004',
+        status: 'Accepted',
+        paymentMethod: 'cash',
+        paymentStatus: 'Pending',
+        statusHistory: [{ status: 'Placed', by: students[3]._id, remark: 'Cash at counter' }],
+      },
+      {
+        user: office._id,
+        items: [{ menuItem: coffeeItem._id, name: coffeeItem.name, price: coffeeItem.price, quantity: 1, subtotal: coffeeItem.price }],
+        total: coffeeItem.price,
+        pickupTime: 'ASAP (10-15 mins)',
+        token: 'CNT-005',
+        status: 'Placed',
+        paymentMethod: 'cash',
+        paymentStatus: 'Pending',
+        statusHistory: [{ status: 'Placed', by: office._id, remark: 'Cash at counter' }],
+      },
+    ]);
+
+    await Payment.insertMany([
+      {
+        order: cOrders[0]._id,
+        user: students[1]._id,
+        method: 'online',
+        amount: cOrders[0].total,
+        status: 'Paid',
+        provider: 'razorpay',
+        mode: 'sandbox',
+        providerOrderId: 'qr_rzp_EVT001_demo',
+        providerPaymentId: 'pay_rzp_EVT001_demo',
+        transactionId: 'pay_rzp_EVT001_demo',
+        confirmationSource: 'qr_sandbox',
+        confirmedBy: canteenManager._id,
+        paidAt: new Date(),
+      },
+      {
+        order: cOrders[1]._id,
+        user: students[0]._id,
+        method: 'cash',
+        amount: cOrders[1].total,
+        status: 'Paid',
+        provider: 'manual',
+        mode: 'sandbox',
+        transactionId: 'CSH-DEMO-001',
+        confirmationSource: 'direct',
+        confirmedBy: canteenCounter._id,
+        paidAt: new Date(),
+      },
+      {
+        order: cOrders[2]._id,
+        user: faculty1._id,
+        method: 'online',
+        amount: cOrders[2].total,
+        status: 'Paid',
+        provider: 'razorpay',
+        mode: 'sandbox',
+        providerOrderId: 'qr_rzp_CNT002_demo',
+        providerPaymentId: 'pay_rzp_CNT002_demo',
+        transactionId: 'pay_rzp_CNT002_demo',
+        confirmationSource: 'qr_sandbox',
+        confirmedBy: faculty1._id,
+        paidAt: new Date(),
+      },
+      {
+        order: cOrders[3]._id,
+        user: students[2]._id,
+        method: 'online',
+        amount: cOrders[3].total,
+        status: 'Paid',
+        provider: 'cashfree',
+        mode: 'sandbox',
+        providerOrderId: 'cf_qr_CNT003_demo',
+        providerPaymentId: 'cfpay_CNT003_demo',
+        transactionId: 'cfpay_CNT003_demo',
+        confirmationSource: 'qr_sandbox',
+        confirmedBy: students[2]._id,
+        paidAt: new Date(),
+      },
+      {
+        order: cOrders[4]._id,
+        user: students[3]._id,
+        method: 'cash',
+        amount: cOrders[4].total,
+        status: 'Pending',
+        provider: 'sandbox',
+        mode: 'sandbox',
+      },
+      {
+        order: cOrders[5]._id,
+        user: office._id,
+        method: 'cash',
+        amount: cOrders[5].total,
+        status: 'Pending',
+        provider: 'sandbox',
+        mode: 'sandbox',
+      },
+    ]);
+
+    console.log('[Seed] Deterministic WorkflowRules, Policies, 17 Multi-Sector Requests, ApprovalSteps, Delegation, 10 Departments, Canteen Menu & 6 Orders/Payments seeded.');
 
     console.log('\n============================================================');
     console.log('PEERPULSE: DATABASE SEEDING COMPLETED!');

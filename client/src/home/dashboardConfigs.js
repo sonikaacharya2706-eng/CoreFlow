@@ -18,8 +18,7 @@ export const DASHBOARD_CONFIGS = {
       { label: 'My Attendance', path: '/m3/student/my-attendance', permission: 'attendance.viewOwn' },
       { label: 'Campus Events', path: '/m5/events', permission: 'events.view' },
       { label: 'Lost & Found', path: '/m2/board', permission: 'lostfound.view' },
-      { label: 'Canteen Menu', path: '/canteen/menu', permission: 'canteen.browse' },
-      { label: 'My Orders', path: '/canteen/my-orders', permission: 'canteen.order' },
+      { label: 'Order Food', path: '/canteen/order', permission: 'canteen.browse' },
     ],
   },
   ca: {
@@ -58,7 +57,7 @@ export const DASHBOARD_CONFIGS = {
       { label: 'Pending Approvals', path: '/approvals/pending', permission: 'approvals.view' },
       { label: 'Free Room Finder', path: '/m1/rooms/finder', permission: 'rooms.freeFinder' },
       { label: 'Manage Events', path: '/m5/manage', permission: 'events.manage' },
-      { label: 'Canteen Menu', path: '/canteen/menu', permission: 'canteen.browse' },
+      { label: 'Order Food', path: '/canteen/order', permission: 'canteen.browse' },
     ],
   },
   hod: {

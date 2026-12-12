@@ -200,28 +200,13 @@ export const buildRoleScopedDashboard = async (user) => {
     totalClassrooms,
     activeEventsCount,
     reportedLostFoundCount,
-    activeCanteenOrders,
   ] = await Promise.all([
     getGlobalContext(userId),
     getPendingStepsForUser(user),
     safeCount(Classroom, { isActive: true }),
     safeCount(Event, { isCancelled: false, startAt: { $gte: new Date() } }),
     safeCount(LostFoundItem, { status: 'reported' }),
-    hasLiveDbOrMock(CanteenOrder.find)
-      ? CanteenOrder.find({
-          user: userId,
-          status: { $in: ['Placed', 'Accepted', 'Preparing', 'Ready'] },
-        })
-          .sort({ createdAt: -1 })
-          .limit(3)
-      : Promise.resolve([]),
   ]);
-
-  const myActiveOrders = Array.isArray(activeCanteenOrders)
-    ? activeCanteenOrders.filter((o) =>
-        ['Placed', 'Accepted', 'Preparing', 'Ready'].includes(o.status)
-      )
-    : [];
 
   let needsMyAction = [...pendingApprovals];
   const myWork = {
@@ -230,8 +215,6 @@ export const buildRoleScopedDashboard = async (user) => {
     menteeRequests: [],
     todayClasses: [],
     upcomingClasses: [],
-    activeCanteenOrders: myActiveOrders,
-    latestCanteenOrder: myActiveOrders[0] || null,
   };
   let summary = [];
   let legacyExtras = {};

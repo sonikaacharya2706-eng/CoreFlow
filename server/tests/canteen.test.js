@@ -885,7 +885,6 @@ describe('Canteen Online Ordering API, Payments, Stock & Scoped Notifications', 
       const navGroups = getVisibleNavGroups(user);
       const homeItems = navGroups.find((g) => g.id === 'home')?.items.map((i) => i.label) || [];
       expect(homeItems).toContain('Order Food');
-      expect(homeItems).toContain('My Food Orders');
     }
 
     for (const preset of DEMO_POST_PRESETS) {
@@ -925,6 +924,7 @@ describe('Canteen Online Ordering API, Payments, Stock & Scoped Notifications', 
       .get('/api/dashboard/summary')
       .set('Authorization', `Bearer ${adminToken}`);
     expect(adminDash.status).toBe(200);
-    expect(adminDash.body.data.myWork.latestCanteenOrder.token).toBe('CNT-001');
+    expect(adminDash.body.data.myWork.latestCanteenOrder).toBeUndefined();
+    expect(adminDash.body.data.myWork.activeCanteenOrders).toBeUndefined();
   });
 });
