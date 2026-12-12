@@ -16,6 +16,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { useSocket } from '../../hooks/useSocket';
+import { CAMPUS_DEPARTMENTS, CAMPUS_SECTIONS } from '../../app/permissions';
 
 const FacultyLiveClass = () => {
   const socket = useSocket();
@@ -217,11 +218,15 @@ const FacultyLiveClass = () => {
                   onChange={(e) => setForm({ ...form, classroom: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
                 >
-                  {classrooms.map((c) => (
-                    <option key={c._id} value={c._id}>
-                      {c.roomNo} ({c.building})
-                    </option>
-                  ))}
+                  {classrooms.length === 0 ? (
+                    <option value="">No classrooms available</option>
+                  ) : (
+                    classrooms.map((c) => (
+                      <option key={c._id} value={c._id}>
+                        {c.roomNo} ({c.building} - Cap: {c.capacity || 'N/A'})
+                      </option>
+                    ))
+                  )}
                 </select>
               </div>
             </div>
@@ -231,13 +236,21 @@ const FacultyLiveClass = () => {
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   Department *
                 </label>
-                <input
-                  type="text"
+                <select
                   required
                   value={form.department}
                   onChange={(e) => setForm({ ...form, department: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
-                />
+                >
+                  {!CAMPUS_DEPARTMENTS.includes(form.department) && form.department ? (
+                    <option value={form.department}>{form.department}</option>
+                  ) : null}
+                  {CAMPUS_DEPARTMENTS.map((dept) => (
+                    <option key={dept} value={dept}>
+                      {dept}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>
@@ -260,13 +273,21 @@ const FacultyLiveClass = () => {
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   Section *
                 </label>
-                <input
-                  type="text"
+                <select
                   required
                   value={form.section}
                   onChange={(e) => setForm({ ...form, section: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
-                />
+                >
+                  {!CAMPUS_SECTIONS.includes(form.section) && form.section ? (
+                    <option value={form.section}>Section {form.section}</option>
+                  ) : null}
+                  {CAMPUS_SECTIONS.map((sec) => (
+                    <option key={sec} value={sec}>
+                      Section {sec}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 

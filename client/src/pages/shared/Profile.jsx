@@ -6,6 +6,7 @@ import api from '../../api/axios';
 import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
 import {
+  CAMPUS_DEPARTMENTS,
   DEMO_POST_PRESETS,
   DEMO_ROLE_PRESETS,
   isDemoSwitcherEmail,
@@ -275,14 +276,23 @@ const Profile = () => {
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Department
                   </label>
-                  <input
-                    type="text"
+                  <select
                     value={profileData.department}
                     onChange={(e) =>
                       setProfileData({ ...profileData, department: e.target.value })
                     }
                     className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
-                  />
+                  >
+                    <option value="">Select Department</option>
+                    {!CAMPUS_DEPARTMENTS.includes(profileData.department) && profileData.department ? (
+                      <option value={profileData.department}>{profileData.department}</option>
+                    ) : null}
+                    {CAMPUS_DEPARTMENTS.map((dept) => (
+                      <option key={dept} value={dept}>
+                        {dept}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 {user?.role === 'student' && (

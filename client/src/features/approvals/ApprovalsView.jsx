@@ -79,9 +79,14 @@ const ApprovalsView = ({ mode = 'pending' }) => {
         const res = await api.get('/approvals/delegations');
         const payload = res.data || {};
         setDelegations(payload.delegations || []);
-        setEligibleUsers(payload.eligibleUsers || []);
-        if (!delegateId && payload.eligibleUsers?.length > 0) {
-          setDelegateId(payload.eligibleUsers[0]._id);
+        let elig = payload.eligibleUsers || [];
+        if (elig.length === 0) {
+          const dirRes = await api.get('/users/directory?scope=hosts').catch(() => ({ data: [] }));
+          elig = dirRes.data || [];
+        }
+        setEligibleUsers(elig);
+        if (!delegateId && elig.length > 0) {
+          setDelegateId(elig[0]._id);
         }
       }
     } catch {
@@ -101,7 +106,11 @@ const ApprovalsView = ({ mode = 'pending' }) => {
     if (eligibleUsers.length === 0) {
       try {
         const res = await api.get('/approvals/delegations');
-        const list = res.data?.eligibleUsers || [];
+        let list = res.data?.eligibleUsers || [];
+        if (list.length === 0) {
+          const dirRes = await api.get('/users/directory?scope=hosts').catch(() => ({ data: [] }));
+          list = dirRes.data || [];
+        }
         setEligibleUsers(list);
         if (list.length > 0) setStepDelegateId(list[0]._id);
       } catch {
@@ -292,11 +301,15 @@ const ApprovalsView = ({ mode = 'pending' }) => {
                   onChange={(e) => setDelegateId(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                 >
-                  {eligibleUsers.map((u) => (
-                    <option key={u._id} value={u._id}>
-                      {u.name} ({u.designation || u.role})
-                    </option>
-                  ))}
+                  {eligibleUsers.length === 0 ? (
+                    <option value="">No eligible approvers found</option>
+                  ) : (
+                    eligibleUsers.map((u) => (
+                      <option key={u._id} value={u._id}>
+                        {u.name} — {u.designation || u.role} ({u.department || 'Campus'})
+                      </option>
+                    ))
+                  )}
                 </select>
               </div>
               <div>
@@ -544,11 +557,15 @@ const ApprovalsView = ({ mode = 'pending' }) => {
                   onChange={(e) => setStepDelegateId(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
                 >
-                  {eligibleUsers.map((u) => (
-                    <option key={u._id} value={u._id}>
-                      {u.name} ({u.designation || u.role})
-                    </option>
-                  ))}
+                  {eligibleUsers.length === 0 ? (
+                    <option value="">No eligible approvers found</option>
+                  ) : (
+                    eligibleUsers.map((u) => (
+                      <option key={u._id} value={u._id}>
+                        {u.name} — {u.designation || u.role} ({u.department || 'Campus'})
+                      </option>
+                    ))
+                  )}
                 </select>
               </div>
               <div>

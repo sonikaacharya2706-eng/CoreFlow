@@ -32,6 +32,28 @@ export const INSTITUTIONAL_DEPARTMENTS = [
 
 export const DEPARTMENT_SLUGS = INSTITUTIONAL_DEPARTMENTS.map((d) => d.slug);
 
+export const CAMPUS_DEPARTMENTS = [
+  'ISE',
+  'CSE',
+  'ECE',
+  'ME',
+  'Education',
+  'Academics',
+  'Campus Office',
+  'Administration',
+  'Managing Trust',
+  'IT Operations',
+  'Canteen',
+  'Office',
+  'Security',
+  'Placement',
+  'Library',
+  'Hostel',
+  'Maintenance',
+];
+
+export const CAMPUS_SECTIONS = ['A', 'B', 'C', 'D'];
+
 export const MENTOR_DESIGNATIONS = ['CA', 'Class Advisor', 'TG', 'Teacher Guardian', 'Tutor Guardian'];
 
 export const DEPARTMENT_HEAD_DESIGNATIONS = [

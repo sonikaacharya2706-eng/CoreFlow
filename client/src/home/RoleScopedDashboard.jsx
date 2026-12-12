@@ -82,13 +82,6 @@ const RoleScopedDashboard = ({ user, dashboard = {} }) => {
               </Button>
             </Link>
           )}
-          {hasPermission(user, 'requests.submit') && (
-            <Link to={global.newRequestLink || '/requests/new'}>
-              <Button size="sm">
-                <Plus className="h-3.5 w-3.5 mr-1" /> New Request
-              </Button>
-            </Link>
-          )}
           <Link to="/notifications">
             <Button size="sm" variant="outline">
               <Bell className="h-3.5 w-3.5 mr-1" />
@@ -335,18 +328,11 @@ const RoleScopedDashboard = ({ user, dashboard = {} }) => {
         <Card
           title="Campus Events & Announcements"
           action={
-            <div className="flex items-center gap-2">
-              {hasPermission(user, 'requests.create') && (
-                <Link to="/requests/new">
-                  <Button size="sm" variant="outline">Propose Event</Button>
-                </Link>
-              )}
-              {hasPermission(user, 'events.view') && (
-                <Link to="/m5/events">
-                  <Button size="sm" variant="outline">All Events</Button>
-                </Link>
-              )}
-            </div>
+            hasPermission(user, 'events.view') ? (
+              <Link to="/m5/events">
+                <Button size="sm" variant="outline">All Events</Button>
+              </Link>
+            ) : null
           }
         >
           {global.announcements?.length ? (

@@ -95,14 +95,6 @@ const StudentHome = ({ dashboard }) => {
               <p className="font-bold">Lost &amp; Found</p>
               <p className="text-[10px] opacity-80">Search or report item</p>
             </Link>
-            <Link
-              to="/m4/raise"
-              className="p-4 rounded-xl border bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 hover:scale-[1.02] transition"
-            >
-              <AlertTriangle className="h-6 w-6 text-amber-600 mb-2" />
-              <p className="font-bold">New Request</p>
-              <p className="text-[10px] opacity-80">Submit campus request</p>
-            </Link>
           </div>
         </Card>
       </div>

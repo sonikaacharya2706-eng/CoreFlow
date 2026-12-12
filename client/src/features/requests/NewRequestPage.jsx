@@ -607,7 +607,7 @@ const NewRequestPage = () => {
                         ) : (
                           coordinators.map((c) => (
                             <option key={c._id} value={c._id}>
-                              {c.name} ({c.department || 'Faculty'})
+                              {c.name} — {c.designation || 'Faculty'} ({c.department || 'Campus'})
                             </option>
                           ))
                         )}

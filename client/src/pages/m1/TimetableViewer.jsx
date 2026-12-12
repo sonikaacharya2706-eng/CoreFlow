@@ -7,7 +7,11 @@ import Modal from '../../components/common/Modal';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import EmptyState from '../../components/common/EmptyState';
 import { useAuthStore } from '../../store/authStore';
-import { hasPermission } from '../../app/permissions';
+import {
+  CAMPUS_DEPARTMENTS,
+  CAMPUS_SECTIONS,
+  hasPermission,
+} from '../../app/permissions';
 import {
   BookOpen,
   Calendar,
@@ -291,13 +295,18 @@ const TimetableViewer = () => {
             <label className="block text-[11px] font-semibold uppercase text-slate-500 mb-1">
               Department
             </label>
-            <input
-              type="text"
+            <select
               value={filters.department}
               onChange={(e) => setFilters({ ...filters, department: e.target.value })}
-              placeholder="e.g. ISE"
               className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
-            />
+            >
+              <option value="">All Departments</option>
+              {CAMPUS_DEPARTMENTS.map((dept) => (
+                <option key={dept} value={dept}>
+                  {dept}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>
@@ -321,13 +330,18 @@ const TimetableViewer = () => {
             <label className="block text-[11px] font-semibold uppercase text-slate-500 mb-1">
               Section
             </label>
-            <input
-              type="text"
+            <select
               value={filters.section}
               onChange={(e) => setFilters({ ...filters, section: e.target.value })}
-              placeholder="e.g. A"
               className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
-            />
+            >
+              <option value="">All Sections</option>
+              {CAMPUS_SECTIONS.map((sec) => (
+                <option key={sec} value={sec}>
+                  Section {sec}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>
@@ -342,7 +356,7 @@ const TimetableViewer = () => {
               <option value="">All Faculty</option>
               {faculties.map((f) => (
                 <option key={f._id} value={f._id}>
-                  {f.name}
+                  {f.name} — {f.designation || f.role} ({f.department || 'Campus'})
                 </option>
               ))}
             </select>
@@ -581,14 +595,21 @@ const TimetableViewer = () => {
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Department *
               </label>
-              <input
-                type="text"
+              <select
                 required
                 value={uploadForm.department}
-                onChange={(e) => setUploadForm({ ...uploadForm, department: e.target.value.toUpperCase() })}
-                placeholder="ISE"
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500 uppercase"
-              />
+                onChange={(e) => setUploadForm({ ...uploadForm, department: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              >
+                {!CAMPUS_DEPARTMENTS.includes(uploadForm.department) && uploadForm.department ? (
+                  <option value={uploadForm.department}>{uploadForm.department}</option>
+                ) : null}
+                {CAMPUS_DEPARTMENTS.map((dept) => (
+                  <option key={dept} value={dept}>
+                    {dept}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div>
@@ -611,13 +632,20 @@ const TimetableViewer = () => {
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Section
               </label>
-              <input
-                type="text"
+              <select
                 value={uploadForm.section}
-                onChange={(e) => setUploadForm({ ...uploadForm, section: e.target.value.toUpperCase() })}
-                placeholder="A"
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500 uppercase"
-              />
+                onChange={(e) => setUploadForm({ ...uploadForm, section: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              >
+                {!CAMPUS_SECTIONS.includes(uploadForm.section) && uploadForm.section ? (
+                  <option value={uploadForm.section}>Section {uploadForm.section}</option>
+                ) : null}
+                {CAMPUS_SECTIONS.map((sec) => (
+                  <option key={sec} value={sec}>
+                    Section {sec}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 

@@ -151,7 +151,7 @@ const HomePage = () => {
             Welcome back, {user?.name}!
           </h1>
           <p className="text-xs text-brand-100 mt-1 max-w-xl">
-            PeerPulse institutional workspace tailored to your role and responsibilities.
+            CoreFlow institutional workspace tailored to your role and responsibilities.
           </p>
         </div>
 
@@ -160,13 +160,6 @@ const HomePage = () => {
             <Link to="/m1/rooms/status">
               <Button variant="secondary" size="sm" className="bg-white/10 hover:bg-white/20 text-white border-0">
                 Rooms
-              </Button>
-            </Link>
-          )}
-          {hasPermission(user, 'requests.submit') && (
-            <Link to="/m4/raise">
-              <Button variant="secondary" size="sm" className="bg-white/10 hover:bg-white/20 text-white border-0">
-                New Request
               </Button>
             </Link>
           )}

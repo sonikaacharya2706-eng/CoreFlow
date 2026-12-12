@@ -11,7 +11,7 @@ const AuthLayout = () => {
             <ShieldCheck className="h-6 w-6" />
           </div>
           <span className="text-xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">
-            PeerPulse
+            CoreFlow
           </span>
         </Link>
       </div>

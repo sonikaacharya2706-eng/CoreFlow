@@ -93,11 +93,11 @@ const Sidebar = ({ isOpen, onClose }) => {
         <div className="flex h-16 items-center justify-between px-5 border-b border-slate-800 bg-slate-950/60">
           <div className="flex items-center space-x-3 min-w-0">
             <div className="h-8 w-8 rounded-lg bg-gradient-to-tr from-brand-600 to-teal-400 flex items-center justify-center text-white font-bold text-sm shadow-md shrink-0">
-              PP
+              CF
             </div>
             <div className="min-w-0">
               <h1 className="font-bold text-white text-sm tracking-wide truncate">
-                PeerPulse
+                CoreFlow
               </h1>
               <p className="text-[10px] text-teal-400 font-medium tracking-wider uppercase truncate">
                 {user?.designation || role}

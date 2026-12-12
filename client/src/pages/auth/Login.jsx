@@ -120,7 +120,7 @@ const Login = () => {
     <div>
       <div className="mb-6 text-center">
         <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">
-          Sign in to PeerPulse
+          Sign in to CoreFlow
         </h2>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
           Institutional Workflow Portal

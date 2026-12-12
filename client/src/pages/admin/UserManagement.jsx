@@ -7,7 +7,11 @@ import Modal from '../../components/common/Modal';
 import EmptyState from '../../components/common/EmptyState';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import { Users, UserPlus, Search, Shield, Trash2, Power } from 'lucide-react';
-import { ROLES, ROLE_METADATA } from '../../app/permissions';
+import {
+  ROLES,
+  ROLE_METADATA,
+  CAMPUS_DEPARTMENTS,
+} from '../../app/permissions';
 
 const UserManagement = () => {
   const [users, setUsers] = useState([]);
@@ -369,13 +373,20 @@ const UserManagement = () => {
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 Department
               </label>
-              <input
-                type="text"
+              <select
                 value={newUser.department}
                 onChange={(e) => setNewUser({ ...newUser, department: e.target.value })}
-                placeholder="e.g. ISE"
                 className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
-              />
+              >
+                {!CAMPUS_DEPARTMENTS.includes(newUser.department) && newUser.department ? (
+                  <option value={newUser.department}>{newUser.department}</option>
+                ) : null}
+                {CAMPUS_DEPARTMENTS.map((dept) => (
+                  <option key={dept} value={dept}>
+                    {dept}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
@@ -384,13 +395,21 @@ const UserManagement = () => {
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 Designation
               </label>
-              <input
-                type="text"
+              <select
                 value={newUser.designation}
                 onChange={(e) => setNewUser({ ...newUser, designation: e.target.value })}
-                placeholder="e.g. Assistant Professor"
                 className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
-              />
+              >
+                {!(ROLE_METADATA[newUser.role]?.designations || []).includes(newUser.designation) &&
+                newUser.designation ? (
+                  <option value={newUser.designation}>{newUser.designation}</option>
+                ) : null}
+                {(ROLE_METADATA[newUser.role]?.designations || ['Staff']).map((desig) => (
+                  <option key={desig} value={desig}>
+                    {desig}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div>
@@ -419,7 +438,7 @@ const UserManagement = () => {
               <option value="">None / Top-level</option>
               {users.map((sup) => (
                 <option key={sup._id} value={sup._id}>
-                  {sup.name} ({sup.designation || sup.role})
+                  {sup.name} — {sup.designation || sup.role} ({sup.department || 'Campus'})
                 </option>
               ))}
             </select>

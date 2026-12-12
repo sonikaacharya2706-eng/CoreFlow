@@ -169,7 +169,7 @@ const AcademicTimetableCard = () => {
   return (
     <Card
       title="Academic Time Table (w.e.f: 07/09/2026)"
-      subtitle="PeerPulse Institute · ISE Sem V-B · Room LH 105 · Class Adviser: Ms. Y. Verma"
+      subtitle="CoreFlow Institute · ISE Sem V-B · Room LH 105 · Class Adviser: Ms. Y. Verma"
       action={
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-brand-50 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300">
           <Calendar className="h-3.5 w-3.5" /> Form - 4A · AY 2026-27

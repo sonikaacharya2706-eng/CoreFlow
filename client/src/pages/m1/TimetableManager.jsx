@@ -8,6 +8,7 @@ import LoadingSpinner from '../../components/common/LoadingSpinner';
 import EmptyState from '../../components/common/EmptyState';
 import { Sliders, Plus, Trash2, Edit3, AlertCircle, Calendar } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
+import { CAMPUS_DEPARTMENTS, CAMPUS_SECTIONS } from '../../app/permissions';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -259,11 +260,15 @@ const TimetableManager = () => {
                 onChange={(e) => setForm({ ...form, classroom: e.target.value })}
                 className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
               >
-                {classrooms.map((c) => (
-                  <option key={c._id} value={c._id}>
-                    {c.roomNo} ({c.building} - Cap: {c.capacity})
-                  </option>
-                ))}
+                {classrooms.length === 0 ? (
+                  <option value="">No classrooms configured</option>
+                ) : (
+                  classrooms.map((c) => (
+                    <option key={c._id} value={c._id}>
+                      {c.roomNo} ({c.building} - Cap: {c.capacity})
+                    </option>
+                  ))
+                )}
               </select>
             </div>
 
@@ -332,13 +337,21 @@ const TimetableManager = () => {
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 Dept *
               </label>
-              <input
-                type="text"
+              <select
                 required
                 value={form.department}
                 onChange={(e) => setForm({ ...form, department: e.target.value })}
                 className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
-              />
+              >
+                {!CAMPUS_DEPARTMENTS.includes(form.department) && form.department ? (
+                  <option value={form.department}>{form.department}</option>
+                ) : null}
+                {CAMPUS_DEPARTMENTS.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -349,23 +362,31 @@ const TimetableManager = () => {
                 onChange={(e) => setForm({ ...form, year: e.target.value })}
                 className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
               >
-                <option value="1">1</option>
-                <option value="2">2</option>
-                <option value="3">3</option>
-                <option value="4">4</option>
+                <option value="1">1st Year</option>
+                <option value="2">2nd Year</option>
+                <option value="3">3rd Year</option>
+                <option value="4">4th Year</option>
               </select>
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 Section *
               </label>
-              <input
-                type="text"
+              <select
                 required
                 value={form.section}
                 onChange={(e) => setForm({ ...form, section: e.target.value })}
                 className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
-              />
+              >
+                {!CAMPUS_SECTIONS.includes(form.section) && form.section ? (
+                  <option value={form.section}>Section {form.section}</option>
+                ) : null}
+                {CAMPUS_SECTIONS.map((sec) => (
+                  <option key={sec} value={sec}>
+                    Section {sec}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
@@ -379,11 +400,15 @@ const TimetableManager = () => {
                 onChange={(e) => setForm({ ...form, faculty: e.target.value })}
                 className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
               >
-                {faculties.map((f) => (
-                  <option key={f._id} value={f._id}>
-                    {f.name} ({f.department})
-                  </option>
-                ))}
+                {faculties.length === 0 ? (
+                  <option value="">No faculty records found</option>
+                ) : (
+                  faculties.map((f) => (
+                    <option key={f._id} value={f._id}>
+                      {f.name} — {f.designation || f.role} ({f.department || 'Campus'})
+                    </option>
+                  ))
+                )}
               </select>
             </div>
           )}

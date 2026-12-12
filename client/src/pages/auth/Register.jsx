@@ -106,7 +106,7 @@ const Register = () => {
     setLoading(false);
 
     if (result.success) {
-      toast.success('Registration successful! Welcome to PeerPulse.');
+      toast.success('Registration successful! Welcome to CoreFlow.');
       navigate('/home', { replace: true });
     } else {
       toast.error(result.message || 'Registration failed');

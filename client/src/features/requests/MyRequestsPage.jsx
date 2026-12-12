@@ -77,12 +77,6 @@ const MyRequestsPage = () => {
             Track submitted institutional requests and inspect each approval step.
           </p>
         </div>
-
-        <Link to="/requests/new">
-          <Button size="sm">
-            <Plus className="h-4 w-4 mr-1.5" /> New Request
-          </Button>
-        </Link>
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -122,13 +116,8 @@ const MyRequestsPage = () => {
               No requests found
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Submit a Student Event, Purchase, Maintenance, or Grievance request to start an approval chain.
+              Open Requests &rarr; New Request in the navigation menu to submit a Student Event, Purchase, Maintenance, or Grievance request.
             </p>
-            <div className="pt-1">
-              <Link to="/requests/new">
-                <Button size="sm">Submit First Request</Button>
-              </Link>
-            </div>
           </div>
         </Card>
       ) : (

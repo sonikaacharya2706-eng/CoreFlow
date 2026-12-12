@@ -300,11 +300,15 @@ const ComplaintManager = () => {
               onChange={(e) => setSelectedStaff(e.target.value)}
               className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
             >
-              {technicians.map((t) => (
-                <option key={t._id} value={t._id}>
-                  {t.name} ({t.email})
-                </option>
-              ))}
+              {technicians.length === 0 ? (
+                <option value="">No maintenance staff available</option>
+              ) : (
+                technicians.map((t) => (
+                  <option key={t._id} value={t._id}>
+                    {t.name} — {t.designation || t.role} ({t.department || 'Maintenance'})
+                  </option>
+                ))
+              )}
             </select>
           </div>
 
