@@ -1,6 +1,7 @@
 import express from 'express';
 import { body } from 'express-validator';
 import {
+  getDirectory,
   getUsers,
   createUser,
   updateUser,
@@ -14,6 +15,10 @@ import { validate } from '../middleware/validate.js';
 const router = express.Router();
 
 router.use(protect);
+
+// Non-PII institutional contact directory accessible to all authenticated users for dropdowns
+router.get('/directory', getDirectory);
+
 router.use(authorize('admin'));
 
 router

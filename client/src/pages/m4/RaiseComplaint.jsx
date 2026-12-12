@@ -20,7 +20,7 @@ const RaiseComplaint = () => {
 
   const [form, setForm] = useState({
     category: 'electrical',
-    building: '',
+    building: 'Lecture Hall Complex',
     room: '',
     description: '',
     priority: 'medium',
@@ -129,16 +129,26 @@ const RaiseComplaint = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Building Name *
+                Building / Block *
               </label>
-              <input
-                type="text"
+              <select
                 required
-                placeholder="e.g. Science Block A, Hostels"
                 value={form.building}
                 onChange={(e) => setForm({ ...form, building: e.target.value })}
                 className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
-              />
+              >
+                <option value="Lecture Hall Complex">Lecture Hall Complex</option>
+                <option value="ISE Academic Block">ISE Academic Block</option>
+                <option value="CSE Block">CSE Block</option>
+                <option value="ECE & Labs Block">ECE & Labs Block</option>
+                <option value="Central Library">Central Library</option>
+                <option value="Admin & Office Block">Admin & Office Block</option>
+                <option value="Boys Hostel Block A">Boys Hostel Block A</option>
+                <option value="Girls Hostel Block B">Girls Hostel Block B</option>
+                <option value="Hostel Block C">Hostel Block C</option>
+                <option value="Campus Canteen">Campus Canteen</option>
+                <option value="Auditorium & Seminar Hall">Auditorium & Seminar Hall</option>
+              </select>
             </div>
 
             <div>

@@ -43,7 +43,7 @@ const TimetableManager = () => {
       const [ttRes, roomsRes, facRes] = await Promise.all([
         api.get('/timetable'),
         api.get('/classrooms'),
-        api.get('/users?role=faculty&limit=50'),
+        api.get('/users/directory?role=faculty,hod,dean'),
       ]);
       setEntries(ttRes.data || []);
       setClassrooms(roomsRes.data || []);

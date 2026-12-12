@@ -30,10 +30,10 @@ const VisitorRegister = () => {
   useEffect(() => {
     const fetchHosts = async () => {
       try {
-        const res = await api.get('/users?role=faculty&limit=50');
+        const res = await api.get('/users/directory?scope=hosts');
         setHosts(res.data || []);
         if (res.data?.length > 0) {
-          setForm((prev) => ({ ...prev, personToMeet: res.data[0]._id }));
+          setForm((prev) => ({ ...prev, personToMeet: prev.personToMeet || res.data[0]._id }));
         }
       } catch (err) {
         console.error(err);
@@ -190,11 +190,15 @@ const VisitorRegister = () => {
                 onChange={(e) => setForm({ ...form, personToMeet: e.target.value })}
                 className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
               >
-                {hosts.map((h) => (
-                  <option key={h._id} value={h._id}>
-                    {h.name} ({h.department})
-                  </option>
-                ))}
+                {hosts.length === 0 ? (
+                  <option value="">No staff hosts available</option>
+                ) : (
+                  hosts.map((h) => (
+                    <option key={h._id} value={h._id}>
+                      {h.name} — {h.designation || h.role} ({h.department || 'Campus'})
+                    </option>
+                  ))
+                )}
               </select>
             </div>
           </div>

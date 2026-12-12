@@ -19,8 +19,17 @@ const TYPE_LABELS = {
   student_event: 'Student Event',
   purchase: 'Purchase',
   academic_grievance: 'Academic Grievance',
+  student_grievance: 'Student Grievance',
   sensitive_grievance: 'Sensitive Grievance',
   maintenance: 'Maintenance',
+  visitor_entry: 'Visitor / Appointment Pass',
+  hostel_leave: 'Hostel Leave / Outpass',
+  hostel_complaint: 'Hostel Complaint',
+  library_book: 'Library Book Request',
+  placement_activity: 'Placement Activity',
+  certificate_request: 'Bonafide / Certificate',
+  canteen_complaint: 'Canteen Feedback',
+  attendance_correction: 'Attendance Correction',
 };
 
 const MyRequestsPage = () => {

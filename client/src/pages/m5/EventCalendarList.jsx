@@ -108,6 +108,11 @@ const EventCalendarList = () => {
               <Button size="sm" variant="outline">Check-in QR</Button>
             </Link>
           )}
+          {hasPermission(user, 'requests.create') && (
+            <Link to="/requests/new">
+              <Button size="sm" variant="outline">Propose Event</Button>
+            </Link>
+          )}
           {hasPermission(user, 'events.manage') && (
             <Link to="/m5/manage">
               <Button size="sm" className="gap-1.5">

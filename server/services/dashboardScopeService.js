@@ -16,6 +16,7 @@ import Policy from '../models/Policy.js';
 import Notification from '../models/Notification.js';
 import CanteenOrder from '../models/CanteenOrder.js';
 import {
+  isDemoSwitcherEmail,
   normalizeSector,
   resolveDashboardProfile,
 } from '../../client/src/app/permissions.js';
@@ -23,6 +24,24 @@ import {
 const hasLiveDbOrMock = (fn) =>
   Boolean(mongoose.connection?.readyState === 1 && mongoose.connection?.db) ||
   Boolean(fn?.mock || fn?.getMockImplementation);
+
+export const resolveDemoPersonaUsers = async (user) => {
+  if (!user?.demoRoleSwitched || !isDemoSwitcherEmail(user?.email)) return [];
+  if (!hasLiveDbOrMock(User.find)) return [];
+
+  const exactFilter = {
+    role: user.role,
+    isActive: true,
+    ...(user.designation ? { designation: user.designation } : {}),
+  };
+  let matches = await User.find(exactFilter).select('_id name department designation assignedStudents assignedClass committees');
+  if (!Array.isArray(matches) || matches.length === 0) {
+    matches = await User.find({ role: user.role, isActive: true }).select(
+      '_id name department designation assignedStudents assignedClass committees'
+    );
+  }
+  return Array.isArray(matches) ? matches : [];
+};
 
 const safeCount = async (Model, filter = {}) => {
   if (!hasLiveDbOrMock(Model.countDocuments)) return 0;
@@ -82,8 +101,10 @@ export const sortActionItemsUrgentFirst = (items = []) =>
 
 const getPendingStepsForUser = async (user) => {
   if (!hasLiveDbOrMock(ApprovalStep.find) || user.role === 'admin') return [];
+  const demoPersonas = await resolveDemoPersonaUsers(user);
+  const approverIds = [user._id, ...demoPersonas.map((p) => p._id).filter(Boolean)];
   const rawSteps = await ApprovalStep.find({
-    approver: user._id,
+    approver: demoPersonas.length > 0 ? { $in: approverIds } : user._id,
     decision: 'pending',
   })
     .populate({
@@ -133,9 +154,10 @@ const getGlobalContext = async (userId) => {
     safeCount(Notification, { user: userId, isRead: false }),
     hasLiveDbOrMock(Event.find)
       ? Event.find({ isCancelled: false, startAt: { $gte: new Date() } })
-          .select('title venue startAt category')
+          .select('title venue startAt category capacity targetDepartments organizer')
+          .populate('organizer', 'name designation department')
           .sort({ startAt: 1 })
-          .limit(4)
+          .limit(5)
       : Promise.resolve([]),
   ]);
 
@@ -319,14 +341,33 @@ export const buildRoleScopedDashboard = async (user) => {
 
   // 4. CA, TG, Faculty, & Dept Placement Coordinator — own classes + assigned mentees only (non-sensitive)
   else if (['ca', 'tg', 'faculty', 'placement_coordinator'].includes(dashboardKey)) {
-    const assignedStudentIds = Array.isArray(user.assignedStudents) ? user.assignedStudents : [];
+    const demoPersonas = await resolveDemoPersonaUsers(user);
+    const personaIds = demoPersonas.map((p) => p._id);
+    const assignedStudentIds =
+      Array.isArray(user.assignedStudents) && user.assignedStudents.length > 0
+        ? user.assignedStudents
+        : demoPersonas.flatMap((p) => p.assignedStudents || []);
+    const classLookupFilter =
+      user.demoRoleSwitched && isDemoSwitcherEmail(user.email)
+        ? { department: user.department || 'ISE' }
+        : { faculty: userId };
+
     const [schedule, myBookings, myEvents, menteeRequests] = await Promise.all([
-      getClassSchedule({ faculty: userId }, todayDay, 'classroom'),
+      getClassSchedule(classLookupFilter, todayDay, 'classroom'),
       hasLiveDbOrMock(RoomBooking.find)
-        ? RoomBooking.find({ requestedBy: userId }).sort({ createdAt: -1 }).limit(5).populate('classroom')
+        ? RoomBooking.find({
+            requestedBy: personaIds.length ? { $in: [userId, ...personaIds] } : userId,
+          })
+            .sort({ createdAt: -1 })
+            .limit(5)
+            .populate('classroom')
         : Promise.resolve([]),
       hasLiveDbOrMock(Event.find)
-        ? Event.find({ organizer: userId, isCancelled: false, startAt: { $gte: new Date() } })
+        ? Event.find({
+            organizer: personaIds.length ? { $in: [userId, ...personaIds] } : userId,
+            isCancelled: false,
+            startAt: { $gte: new Date() },
+          })
             .sort({ startAt: 1 })
             .limit(5)
         : Promise.resolve([]),
@@ -495,15 +536,31 @@ export const buildRoleScopedDashboard = async (user) => {
 
   // 7. Maintenance Supervisor, Maintenance Worker & IT Support — Scoped to assigned tickets / maintenance SLA queue
   else if (['maintenance_supervisor', 'maintenance_worker'].includes(dashboardKey)) {
+    const demoPersonas = await resolveDemoPersonaUsers(user);
+    const workerIds = [userId, ...demoPersonas.map((p) => p._id)];
     const ticketFilter =
       dashboardKey === 'maintenance_supervisor'
         ? { status: { $in: ['submitted', 'assigned', 'in_progress'] } }
-        : { assignedTo: userId, status: { $in: ['assigned', 'in_progress'] } };
+        : {
+            assignedTo: demoPersonas.length ? { $in: workerIds } : userId,
+            status: { $in: ['assigned', 'in_progress'] },
+          };
 
     const [assignedCount, inProgressCount, overdueCount, assignedList] = await Promise.all([
-      safeCount(Complaint, { assignedTo: userId, status: 'assigned' }),
-      safeCount(Complaint, { assignedTo: userId, status: 'in_progress' }),
-      safeCount(Complaint, { ...(dashboardKey === 'maintenance_worker' ? { assignedTo: userId } : {}), escalated: true }),
+      safeCount(Complaint, {
+        assignedTo: demoPersonas.length ? { $in: workerIds } : userId,
+        status: 'assigned',
+      }),
+      safeCount(Complaint, {
+        assignedTo: demoPersonas.length ? { $in: workerIds } : userId,
+        status: 'in_progress',
+      }),
+      safeCount(Complaint, {
+        ...(dashboardKey === 'maintenance_worker'
+          ? { assignedTo: demoPersonas.length ? { $in: workerIds } : userId }
+          : {}),
+        escalated: true,
+      }),
       hasLiveDbOrMock(Complaint.find)
         ? Complaint.find(ticketFilter).sort({ slaDueAt: 1, createdAt: 1 }).limit(10)
         : Promise.resolve([]),
@@ -567,9 +624,29 @@ export const buildRoleScopedDashboard = async (user) => {
         : sectorRequests;
 
     myWork.assignedItems = scopedSectorRequests;
-    const openCount = scopedSectorRequests.filter((r) =>
+    const openSectorItems = scopedSectorRequests.filter((r) =>
       ['submitted', 'in_review', 'escalated'].includes(r.status)
-    ).length;
+    );
+    const openCount = openSectorItems.length;
+
+    if (user.demoRoleSwitched && isDemoSwitcherEmail(user.email)) {
+      for (const sr of openSectorItems) {
+        if (!needsMyAction.some((a) => String(a.targetId) === String(sr._id))) {
+          needsMyAction.push({
+            id: sr._id,
+            kind: 'sector_item',
+            requestId: sr.requestId,
+            targetId: sr._id,
+            title: sr.title,
+            subtitle: `${(sr.type || '').replace(/_/g, ' ')} · ${sr.requester?.name || 'Campus'}`,
+            deadline: sr.deadline,
+            createdAt: sr.createdAt,
+            escalated: Boolean(sr.escalated),
+            link: `/requests/${sr._id}`,
+          });
+        }
+      }
+    }
 
     summary = [
       { key: 'needsAction', label: 'Needs My Action', value: needsMyAction.length, tone: 'amber' },

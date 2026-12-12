@@ -44,6 +44,7 @@ import { calculateSlaDueAt } from '../services/slaCron.js';
 import { DEFAULT_WORKFLOW_RULES } from '../workflows/defaultRules.js';
 import { DEFAULT_POLICIES } from '../workflows/defaultPolicies.js';
 import { DEFAULT_MENU_ITEMS } from '../workflows/defaultMenuItems.js';
+import { ensureDemoAccountsSeeded } from '../services/demoBootstrapService.js';
 
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/smart_campus';
 
@@ -1989,6 +1990,9 @@ const seedDatabase = async () => {
         mode: 'sandbox',
       },
     ]);
+
+    // Provision the 4 authorized Google demo jury accounts idempotently
+    await ensureDemoAccountsSeeded();
 
     console.log('[Seed] Deterministic WorkflowRules, Policies, 17 Multi-Sector Requests, ApprovalSteps, Delegation, 10 Departments, Canteen Menu & 6 Orders/Payments seeded.');
 

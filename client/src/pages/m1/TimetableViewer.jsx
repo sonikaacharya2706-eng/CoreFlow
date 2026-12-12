@@ -81,7 +81,7 @@ const TimetableViewer = () => {
     try {
       const [roomsRes, usersRes] = await Promise.all([
         api.get('/classrooms'),
-        api.get('/users?role=faculty&limit=50'),
+        api.get('/users/directory?role=faculty,hod,dean'),
       ]);
       setClassrooms(roomsRes.data || []);
       setFaculties(usersRes.data || []);

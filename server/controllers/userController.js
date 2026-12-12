@@ -1,6 +1,55 @@
 import User from '../models/User.js';
 import { logAudit } from '../middleware/audit.js';
 
+const STAFF_DIRECTORY_ROLES = [
+  'faculty',
+  'hod',
+  'dean',
+  'principal',
+  'office',
+  'tech_staff',
+  'security',
+  'maintenance',
+  'management',
+];
+
+// @desc    Get non-PII institutional staff directory (for Person-to-Meet, Faculty & Technician dropdowns)
+// @route   GET /api/users/directory
+// @access  Private (any authenticated institutional user)
+export const getDirectory = async (req, res, next) => {
+  try {
+    const { role, department } = req.query;
+    const allowedRoles = role
+      ? String(role)
+          .split(',')
+          .map((r) => r.trim())
+          .filter((r) => STAFF_DIRECTORY_ROLES.includes(r))
+      : STAFF_DIRECTORY_ROLES;
+
+    const query = {
+      isActive: true,
+      role: { $in: allowedRoles.length > 0 ? allowedRoles : STAFF_DIRECTORY_ROLES },
+    };
+
+    if (department) {
+      query.department = { $regex: String(department).trim(), $options: 'i' };
+    }
+
+    const contacts = await User.find(query)
+      .select('_id name role designation department sector')
+      .sort({ name: 1 })
+      .limit(100);
+
+    res.json({
+      success: true,
+      data: contacts,
+      message: 'Institutional staff directory retrieved',
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // @desc    Get all users (admin)
 // @route   GET /api/users
 // @access  Private (admin)

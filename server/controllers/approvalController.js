@@ -10,6 +10,7 @@ import { executePostStepSideEffects } from '../services/requestExecutionService.
 import { getOverdueRequestsList, runMonitorJob } from '../agents/monitor.js';
 import { notify } from '../services/notificationService.js';
 import { logAudit } from '../middleware/audit.js';
+import { resolveDemoPersonaUsers } from '../services/dashboardScopeService.js';
 
 // @desc    Get pending approval steps assigned to current user (or delegated to them)
 // @route   GET /api/approvals/pending
@@ -24,7 +25,12 @@ export const getPendingApprovals = async (req, res, next) => {
       endAt: { $gte: now },
     }).select('delegator');
 
-    const approverIds = [req.user._id, ...incomingDelegations.map((d) => d.delegator)];
+    const demoPersonas = await resolveDemoPersonaUsers(req.user);
+    const approverIds = [
+      req.user._id,
+      ...incomingDelegations.map((d) => d.delegator),
+      ...demoPersonas.map((p) => p._id).filter(Boolean),
+    ];
 
     const query = {
       decision: 'pending',

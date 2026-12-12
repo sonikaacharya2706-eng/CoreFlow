@@ -333,32 +333,51 @@ const RoleScopedDashboard = ({ user, dashboard = {} }) => {
         </Card>
 
         <Card
-          title="Campus Announcements"
+          title="Campus Events & Announcements"
           action={
-            hasPermission(user, 'events.view') ? (
-              <Link to="/m5/events">
-                <Button size="sm" variant="outline">Events</Button>
-              </Link>
-            ) : null
+            <div className="flex items-center gap-2">
+              {hasPermission(user, 'requests.create') && (
+                <Link to="/requests/new">
+                  <Button size="sm" variant="outline">Propose Event</Button>
+                </Link>
+              )}
+              {hasPermission(user, 'events.view') && (
+                <Link to="/m5/events">
+                  <Button size="sm" variant="outline">All Events</Button>
+                </Link>
+              )}
+            </div>
           }
         >
           {global.announcements?.length ? (
             <div className="space-y-2 text-xs">
               {global.announcements.map((ev) => (
-                <div
+                <Link
                   key={ev._id}
-                  className="p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2"
+                  to={`/m5/events/${ev._id}`}
+                  className="p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 hover:border-brand-300 dark:hover:border-brand-700 hover:bg-slate-50/70 dark:hover:bg-slate-900/60 transition flex items-center justify-between gap-3 block"
                 >
                   <div className="min-w-0">
-                    <p className="font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 truncate">
-                      <Megaphone className="h-3.5 w-3.5 text-brand-600 shrink-0" /> {ev.title}
+                    <div className="flex items-center gap-2">
+                      <p className="font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 truncate">
+                        <Megaphone className="h-3.5 w-3.5 text-brand-600 shrink-0" /> {ev.title}
+                      </p>
+                      {ev.category && (
+                        <span className="px-1.5 py-0.5 rounded bg-brand-50 dark:bg-brand-950/50 text-brand-700 dark:text-brand-300 text-[10px] font-semibold uppercase shrink-0">
+                          {ev.category}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-slate-500 truncate mt-0.5">
+                      {ev.venue}
+                      {ev.organizer?.name ? ` · Organized by ${ev.organizer.name}` : ''}
+                      {ev.targetDepartments?.length ? ` · ${ev.targetDepartments.join(', ')}` : ''}
                     </p>
-                    <p className="text-slate-500 truncate">{ev.venue}</p>
                   </div>
                   <span className="text-[11px] text-slate-400 flex items-center gap-1 shrink-0">
                     <Calendar className="h-3 w-3" /> {new Date(ev.startAt).toLocaleDateString()}
                   </span>
-                </div>
+                </Link>
               ))}
             </div>
           ) : (

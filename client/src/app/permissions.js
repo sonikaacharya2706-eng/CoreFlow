@@ -510,6 +510,13 @@ export const canMentorAccessStudent = (mentorUser, studentUser) => {
 
 export const DEMO_SWITCHER_EMAIL = 'sonikaacharya2706@gmail.com';
 
+export const DEMO_SWITCHER_EMAILS = [
+  'sonikaacharya2706@gmail.com',
+  'shreyagouda722@gmail.com',
+  'mgssp3014@gmail.com',
+  'spoorthijgatty2@gmail.com',
+];
+
 export const DEMO_ROLE_PRESETS = {
   student: { label: 'Student', designation: 'Student', department: 'ISE', committees: [] },
   faculty: { label: 'Faculty (CA)', designation: 'CA', department: 'ISE', committees: [] },
@@ -525,7 +532,7 @@ export const DEMO_ROLE_PRESETS = {
 };
 
 export const isDemoSwitcherEmail = (email) =>
-  String(email || '').trim().toLowerCase() === DEMO_SWITCHER_EMAIL;
+  DEMO_SWITCHER_EMAILS.includes(String(email || '').trim().toLowerCase());
 
 /**
  * Resolve exact dashboard key & full/light layout variant from user's role, designation, and department.

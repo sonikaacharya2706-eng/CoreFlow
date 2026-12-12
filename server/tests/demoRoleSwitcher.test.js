@@ -11,6 +11,7 @@ import { generateToken } from '../utils/jwt.js';
 import {
   ROLES,
   DEMO_SWITCHER_EMAIL,
+  DEMO_SWITCHER_EMAILS,
   isDemoSwitcherEmail,
 } from '../../client/src/app/permissions.js';
 
@@ -187,5 +188,59 @@ describe('Demo-Only Role Switcher (Email-Gated Security & RBAC)', () => {
       .set('Authorization', `Bearer ${token}`)
       .send({ role: 'hod' });
     expect(res.status).toBe(403);
+  });
+
+  it('allows all 4 jury demo Gmail accounts to switch roles (case-insensitive) and restricts outsider emails', async () => {
+    expect(DEMO_SWITCHER_EMAILS).toEqual(
+      expect.arrayContaining([
+        'sonikaacharya2706@gmail.com',
+        'shreyagouda722@gmail.com',
+        'mgssp3014@gmail.com',
+        'spoorthijgatty2@gmail.com',
+      ])
+    );
+
+    for (const email of DEMO_SWITCHER_EMAILS) {
+      expect(isDemoSwitcherEmail(email.toUpperCase())).toBe(true);
+      demoUser.email = email.toUpperCase();
+      const token = generateToken(demoUser._id, 'student');
+      const res = await request(app)
+        .post('/api/auth/demo-switch-role')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ role: 'hod' });
+      expect(res.status).toBe(200);
+      expect(res.body.data.user.role).toBe('hod');
+      expect(res.body.data.user.demoRoleSwitched).toBe(true);
+    }
+  });
+
+  it('serves non-PII staff directory on GET /api/users/directory to authenticated users without exposing emails/phones', async () => {
+    const unauth = await request(app).get('/api/users/directory?scope=hosts');
+    expect(unauth.status).toBe(401);
+
+    vi.spyOn(User, 'find').mockReturnValue(
+      makeQuery([
+        {
+          _id: makeId(),
+          name: 'Prof. Alan Rao',
+          role: 'hod',
+          designation: 'HOD',
+          department: 'ISE',
+          sector: 'education',
+        },
+      ])
+    );
+
+    const studentToken = generateToken(regularUser._id, 'student');
+    const dirRes = await request(app)
+      .get('/api/users/directory?scope=hosts')
+      .set('Authorization', `Bearer ${studentToken}`);
+
+    expect(dirRes.status).toBe(200);
+    expect(Array.isArray(dirRes.body.data)).toBe(true);
+    expect(dirRes.body.data[0].name).toBe('Prof. Alan Rao');
+    expect(dirRes.body.data[0].email).toBeUndefined();
+    expect(dirRes.body.data[0].phone).toBeUndefined();
+    expect(dirRes.body.data[0].password).toBeUndefined();
   });
 });

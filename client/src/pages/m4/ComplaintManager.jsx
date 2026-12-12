@@ -47,7 +47,7 @@ const ComplaintManager = () => {
 
       const [complaintsRes, techRes] = await Promise.all([
         api.get(`/complaints?${params.toString()}`),
-        api.get('/users?role=maintenance'),
+        api.get('/users/directory?role=maintenance,tech_staff'),
       ]);
 
       setComplaints(complaintsRes.data || []);

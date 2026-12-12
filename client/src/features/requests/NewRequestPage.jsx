@@ -15,12 +15,45 @@ import {
   BookOpen,
   ShieldCheck,
   AlertTriangle,
+  UserCheck,
+  Building2,
+  Briefcase,
+  Award,
 } from 'lucide-react';
 import api from '../../api/axios';
 import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import { useAuthStore } from '../../store/authStore';
+
+const DEPARTMENT_OPTIONS = [
+  'ISE',
+  'CSE',
+  'ECE',
+  'ME',
+  'Education',
+  'Hostel',
+  'Library',
+  'Placement',
+  'Maintenance',
+  'Office',
+  'Security',
+  'Canteen',
+  'Administration',
+];
+
+const BUILDING_OPTIONS = [
+  'ISE Academic Block',
+  'CSE Block',
+  'Lecture Hall Complex',
+  'Central Library',
+  'Admin & Office Block',
+  'Hostel Block A',
+  'Hostel Block B',
+  'Hostel Block C',
+  'Campus Canteen',
+  'Auditorium',
+];
 
 const REQUEST_TYPE_OPTIONS = [
   {
@@ -32,7 +65,7 @@ const REQUEST_TYPE_OPTIONS = [
   {
     value: 'purchase',
     label: 'Purchase Requisition',
-    description: 'Lab gear, supplies, software, or event procurement.',
+    description: 'Lab gear, library books, canteen supplies, or event procurement.',
     icon: ShoppingBag,
   },
   {
@@ -52,6 +85,36 @@ const REQUEST_TYPE_OPTIONS = [
     label: 'Facility / Maintenance',
     description: 'Electrical, plumbing, Wi-Fi, HVAC, or equipment repair.',
     icon: Wrench,
+  },
+  {
+    value: 'visitor_entry',
+    label: 'Visitor / Appointment Pass',
+    description: 'Schedule a campus guest or select a person to meet for pass approval.',
+    icon: UserCheck,
+  },
+  {
+    value: 'hostel_leave',
+    label: 'Hostel Leave / Outpass',
+    description: 'Outstation or overnight leave approval routed through Wardens.',
+    icon: Building2,
+  },
+  {
+    value: 'library_book',
+    label: 'Library Book Request',
+    description: 'Book procurement or edition request routed to Chief Librarian.',
+    icon: BookOpen,
+  },
+  {
+    value: 'placement_activity',
+    label: 'Placement Activity',
+    description: 'Pre-placement talk, drive, or training request routed to TPO.',
+    icon: Briefcase,
+  },
+  {
+    value: 'certificate_request',
+    label: 'Bonafide / Certificate',
+    description: 'Official bonafide, transcript, or verification letter from Office.',
+    icon: Award,
   },
 ];
 
@@ -77,7 +140,23 @@ const NewRequestPage = () => {
 
   // Extra type-specific details
   const [vendorName, setVendorName] = useState('');
-  const [location, setLocation] = useState('');
+  const [location, setLocation] = useState('ISE Academic Block');
+  const [roomLocation, setRoomLocation] = useState('');
+  const [hosts, setHosts] = useState([]);
+  const [personToMeetId, setPersonToMeetId] = useState('');
+  const [visitorName, setVisitorName] = useState('');
+  const [visitorPhone, setVisitorPhone] = useState('');
+  const [visitDate, setVisitDate] = useState('');
+  const [hostelBlock, setHostelBlock] = useState('Block-A');
+  const [hostelRoom, setHostelRoom] = useState('');
+  const [departureDate, setDepartureDate] = useState('');
+  const [returnDate, setReturnDate] = useState('');
+  const [bookTitle, setBookTitle] = useState('');
+  const [isbn, setIsbn] = useState('');
+  const [copies, setCopies] = useState('1');
+  const [companyName, setCompanyName] = useState('');
+  const [expectedStudents, setExpectedStudents] = useState('60');
+  const [certificateType, setCertificateType] = useState('Bonafide Certificate');
 
   const [coordinators, setCoordinators] = useState([]);
   const [classrooms, setClassrooms] = useState([]);
@@ -121,8 +200,21 @@ const NewRequestPage = () => {
         setClassrooms([]);
       }
     };
+    const fetchHosts = async () => {
+      try {
+        const res = await api.get('/users/directory?scope=hosts');
+        const list = res.data || [];
+        setHosts(list);
+        if (list.length > 0 && !personToMeetId) {
+          setPersonToMeetId(list[0]._id);
+        }
+      } catch {
+        setHosts([]);
+      }
+    };
     fetchCoordinators();
     fetchClassrooms();
+    fetchHosts();
   }, [user?.department]);
 
   useEffect(() => {
@@ -268,7 +360,30 @@ const NewRequestPage = () => {
     } else if (type === 'purchase') {
       details.vendorName = vendorName.trim();
     } else if (type === 'maintenance') {
-      details.location = location.trim();
+      details.location = roomLocation.trim() ? `${location} — ${roomLocation.trim()}` : location;
+    } else if (type === 'visitor_entry') {
+      const selectedHost = hosts.find((h) => h._id === personToMeetId);
+      details.personToMeetId = personToMeetId || undefined;
+      details.personToMeet = selectedHost
+        ? `${selectedHost.name} (${selectedHost.designation || selectedHost.role}, ${selectedHost.department || 'Campus'})`
+        : '';
+      details.visitorName = visitorName.trim();
+      details.visitorPhone = visitorPhone.trim();
+      details.visitDate = visitDate;
+    } else if (type === 'hostel_leave') {
+      details.hostelBlock = hostelBlock;
+      details.roomNumber = hostelRoom.trim();
+      details.departureDate = departureDate;
+      details.returnDate = returnDate;
+    } else if (type === 'library_book') {
+      details.bookTitle = bookTitle.trim();
+      details.isbn = isbn.trim();
+      details.copies = Number(copies) || 1;
+    } else if (type === 'placement_activity') {
+      details.companyName = companyName.trim();
+      details.expectedStudents = Number(expectedStudents) || 0;
+    } else if (type === 'certificate_request') {
+      details.certificateType = certificateType;
     }
 
     const suggested = analysis?.classification?.suggestedType;
@@ -441,15 +556,22 @@ const NewRequestPage = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Department
+                    Department / Sector
                   </label>
-                  <input
-                    type="text"
+                  <select
                     value={department}
                     onChange={(e) => setDepartment(e.target.value)}
-                    placeholder="ISE / CSE / ECE"
                     className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
-                  />
+                  >
+                    {!DEPARTMENT_OPTIONS.includes(department) && department ? (
+                      <option value={department}>{department}</option>
+                    ) : null}
+                    {DEPARTMENT_OPTIONS.map((dept) => (
+                      <option key={dept} value={dept}>
+                        {dept}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div>
@@ -648,17 +770,242 @@ const NewRequestPage = () => {
               )}
 
               {type === 'maintenance' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Building / Block
+                    </label>
+                    <select
+                      value={location}
+                      onChange={(e) => setLocation(e.target.value)}
+                      className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                    >
+                      {BUILDING_OPTIONS.map((b) => (
+                        <option key={b} value={b}>
+                          {b}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Room / Lab No.
+                    </label>
+                    <input
+                      type="text"
+                      value={roomLocation}
+                      onChange={(e) => setRoomLocation(e.target.value)}
+                      placeholder="e.g., Lab 204 / Seminar Room"
+                      className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {type === 'visitor_entry' && (
+                <div className="space-y-4 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Person to Meet *
+                    </label>
+                    <select
+                      value={personToMeetId}
+                      onChange={(e) => setPersonToMeetId(e.target.value)}
+                      required
+                      className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                    >
+                      {hosts.length === 0 ? (
+                        <option value="">Loading institutional directory...</option>
+                      ) : (
+                        hosts.map((h) => (
+                          <option key={h._id} value={h._id}>
+                            {h.name} — {h.designation || h.role} ({h.department || h.sector || 'Campus'})
+                          </option>
+                        ))
+                      )}
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Visitor Full Name *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={visitorName}
+                        onChange={(e) => setVisitorName(e.target.value)}
+                        placeholder="Guest / Parent / Recruiter name"
+                        className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Visitor Contact Phone
+                      </label>
+                      <input
+                        type="tel"
+                        value={visitorPhone}
+                        onChange={(e) => setVisitorPhone(e.target.value)}
+                        placeholder="+91 98XXXXXXXX"
+                        className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Visit Date
+                      </label>
+                      <input
+                        type="date"
+                        value={visitDate}
+                        onChange={(e) => setVisitDate(e.target.value)}
+                        className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {type === 'hostel_leave' && (
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Hostel Block *
+                    </label>
+                    <select
+                      value={hostelBlock}
+                      onChange={(e) => setHostelBlock(e.target.value)}
+                      className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                    >
+                      <option value="Block-A">Hostel Block-A</option>
+                      <option value="Block-B">Hostel Block-B</option>
+                      <option value="Block-C">Hostel Block-C</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Room Number
+                    </label>
+                    <input
+                      type="text"
+                      value={hostelRoom}
+                      onChange={(e) => setHostelRoom(e.target.value)}
+                      placeholder="e.g., B-204"
+                      className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Departure Date
+                    </label>
+                    <input
+                      type="date"
+                      value={departureDate}
+                      onChange={(e) => setDepartureDate(e.target.value)}
+                      className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Return Date
+                    </label>
+                    <input
+                      type="date"
+                      value={returnDate}
+                      onChange={(e) => setReturnDate(e.target.value)}
+                      className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {type === 'library_book' && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Book / Reference Title
+                    </label>
+                    <input
+                      type="text"
+                      value={bookTitle}
+                      onChange={(e) => setBookTitle(e.target.value)}
+                      placeholder="e.g., Designing Data-Intensive Applications"
+                      className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      ISBN (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={isbn}
+                      onChange={(e) => setIsbn(e.target.value)}
+                      placeholder="978-1449373320"
+                      className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Copies
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="50"
+                      value={copies}
+                      onChange={(e) => setCopies(e.target.value)}
+                      className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {type === 'placement_activity' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Recruiter / Company Name
+                    </label>
+                    <input
+                      type="text"
+                      value={companyName}
+                      onChange={(e) => setCompanyName(e.target.value)}
+                      placeholder="e.g., Acme Cloud Systems"
+                      className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Expected Eligible Students
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={expectedStudents}
+                      onChange={(e) => setExpectedStudents(e.target.value)}
+                      className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {type === 'certificate_request' && (
                 <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Building / Room Location
+                    Certificate Type *
                   </label>
-                  <input
-                    type="text"
-                    value={location}
-                    onChange={(e) => setLocation(e.target.value)}
-                    placeholder="e.g., ISE Block Lab 2"
+                  <select
+                    value={certificateType}
+                    onChange={(e) => setCertificateType(e.target.value)}
                     className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-                  />
+                  >
+                    <option value="Bonafide Certificate">Bonafide Certificate</option>
+                    <option value="Official Transcript / Grade Card">Official Transcript / Grade Card</option>
+                    <option value="Transfer / Migration Certificate">Transfer / Migration Certificate</option>
+                    <option value="Fee Payment / Scholarship Letter">Fee Payment / Scholarship Letter</option>
+                    <option value="Character & Conduct Certificate">Character & Conduct Certificate</option>
+                  </select>
                 </div>
               )}
 
