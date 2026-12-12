@@ -1,5 +1,7 @@
 import mongoose from 'mongoose';
 
+export const ORDER_TYPES = ['regular', 'event_catering'];
+
 export const ORDER_STATUSES = [
   'Placed',
   'Accepted',
@@ -79,6 +81,36 @@ const canteenOrderSchema = new mongoose.Schema(
       default: '',
       trim: true,
     },
+    orderType: {
+      type: String,
+      enum: ORDER_TYPES,
+      default: 'regular',
+    },
+    linkedRequest: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Request',
+      default: null,
+    },
+    linkedEvent: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Event',
+      default: null,
+    },
+    eventTitle: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    routedTo: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    expectedHeadcount: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
     feedback: {
       rating: { type: Number, min: 1, max: 5, default: null },
       comment: { type: String, default: '', trim: true },
@@ -100,6 +132,8 @@ const canteenOrderSchema = new mongoose.Schema(
 
 canteenOrderSchema.index({ user: 1, createdAt: -1 });
 canteenOrderSchema.index({ status: 1, createdAt: 1 });
+canteenOrderSchema.index({ orderType: 1, createdAt: -1 });
+canteenOrderSchema.index({ linkedRequest: 1 });
 
 const CanteenOrder = mongoose.model('CanteenOrder', canteenOrderSchema);
 export default CanteenOrder;

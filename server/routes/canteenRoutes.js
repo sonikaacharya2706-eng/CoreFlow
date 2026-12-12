@@ -12,6 +12,11 @@ import {
   cancelOrder,
   refundOrderPayment,
   submitOrderFeedback,
+  createOrderQrIntent,
+  confirmOrderQrPayment,
+  getApprovedCateringEvents,
+  placeBulkEventCateringOrder,
+  getDailySalesReport,
 } from '../controllers/canteenController.js';
 import { MENU_CATEGORIES } from '../models/MenuItem.js';
 import { ORDER_STATUSES } from '../models/CanteenOrder.js';
@@ -66,6 +71,8 @@ router.patch(
 );
 
 router.post('/orders/:id/pay', authorizePermission('canteen.order', 'canteen.manage'), markOrderPaid);
+router.post('/orders/:id/qr-intent', authorizePermission('canteen.order', 'canteen.manage'), createOrderQrIntent);
+router.post('/orders/:id/qr-confirm', authorizePermission('canteen.order', 'canteen.manage'), confirmOrderQrPayment);
 router.post('/orders/:id/cancel', authorizePermission('canteen.order', 'canteen.manage'), cancelOrder);
 router.post('/orders/:id/refund', authorizePermission('canteen.manage'), refundOrderPayment);
 router.post(
@@ -74,5 +81,19 @@ router.post(
   [body('rating').isInt({ min: 1, max: 5 }).withMessage('Rating must be between 1 and 5'), validate],
   submitOrderFeedback
 );
+
+// Bulk Event Catering & Daily Sales Breakdown
+router.get('/catering/events', authorizePermission('canteen.order', 'canteen.manage'), getApprovedCateringEvents);
+router.post(
+  '/catering/orders',
+  authorizePermission('canteen.order', 'canteen.manage'),
+  [
+    body('linkedRequestId').trim().notEmpty().withMessage('Approved event request ID is required'),
+    body('items').isArray({ min: 1 }).withMessage('Catering items cannot be empty'),
+    validate,
+  ],
+  placeBulkEventCateringOrder
+);
+router.get('/reports/daily-sales', authorizePermission('canteen.reports'), getDailySalesReport);
 
 export default router;

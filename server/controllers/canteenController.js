@@ -1,12 +1,23 @@
 import crypto from 'crypto';
 import MenuItem, { MENU_CATEGORIES } from '../models/MenuItem.js';
-import CanteenOrder, { ORDER_STATUSES } from '../models/CanteenOrder.js';
+import CanteenOrder, { ORDER_STATUSES, ORDER_TYPES } from '../models/CanteenOrder.js';
 import Payment from '../models/Payment.js';
+import Request from '../models/Request.js';
 import User from '../models/User.js';
-import { isCanteenStaff, normalizeSector } from '../../client/src/app/permissions.js';
-import { notify } from '../services/notificationService.js';
-import { emitToUsers } from '../services/socket.js';
+import { isCanteenStaff } from '../../client/src/app/permissions.js';
 import { logAudit } from '../middleware/audit.js';
+import {
+  alertOrderParticipants,
+  createCanteenOrderWithPayment,
+  findCanteenManager,
+  generatePickupToken,
+  reserveMenuItemsForOrder,
+} from '../services/canteenOrderService.js';
+import {
+  assertNoSensitivePaymentCredentials,
+  createQrPaymentIntent,
+  verifySandboxPayment,
+} from '../services/paymentProviderAdapter.js';
 
 export const getMaxUnpaidCashOrders = () =>
   Math.max(1, Number(process.env.CANTEEN_MAX_UNPAID_CASH_ORDERS || 2));
@@ -26,65 +37,6 @@ export const ORDER_TRANSITIONS = {
 export const canTransitionOrderStatus = (currentStatus, nextStatus) =>
   Array.isArray(ORDER_TRANSITIONS[currentStatus]) &&
   ORDER_TRANSITIONS[currentStatus].includes(nextStatus);
-
-const generatePickupToken = async () => {
-  const latest = await CanteenOrder.findOne({ token: { $regex: '^CNT-' } }).sort({
-    createdAt: -1,
-  });
-  let seq = 1;
-  if (latest?.token) {
-    const num = parseInt(String(latest.token).split('-')[1], 10);
-    if (!Number.isNaN(num)) seq = num + 1;
-  }
-  return `CNT-${String(seq).padStart(3, '0')}`;
-};
-
-const getCanteenStaffIds = async () => {
-  const staff = await User.find({
-    isActive: true,
-    $or: [
-      { sector: 'canteen' },
-      { department: { $in: ['canteen', 'Canteen'] } },
-      {
-        designation: {
-          $in: ['Canteen Manager', 'Counter Staff', 'Kitchen Staff', 'Canteen Supervisor'],
-        },
-      },
-    ],
-  }).select('_id');
-
-  return (staff || []).map((s) => s._id);
-};
-
-const alertOrderParticipants = async ({
-  customerId,
-  actorId,
-  title,
-  message,
-  order,
-}) => {
-  const canteenIds = await getCanteenStaffIds();
-  const recipients = [...new Set([customerId, ...canteenIds].filter(Boolean).map((id) => id.toString()))];
-
-  // Filter out acting user from toast/in-app notification spam if desired, or keep customer + canteen queue synced
-  const notifyIds = recipients.filter((id) => id !== actorId?.toString());
-  if (notifyIds.length > 0) {
-    await notify(notifyIds, {
-      title,
-      message,
-      type: 'system',
-      link: '/canteen/my-orders',
-    });
-  }
-
-  emitToUsers(recipients, 'canteen:order-updated', {
-    orderId: order._id,
-    token: order.token,
-    status: order.status,
-    paymentStatus: order.paymentStatus,
-    total: order.total,
-  });
-};
 
 // @desc    Get canteen menu items (sold-out stock=0 items hidden from customers)
 // @route   GET /api/canteen/menu
@@ -204,6 +156,7 @@ export const updateMenuItem = async (req, res, next) => {
 // @access  Private (canteen.order)
 export const placeOrder = async (req, res, next) => {
   try {
+    assertNoSensitivePaymentCredentials(req.body);
     const {
       items = [],
       pickupTime,
@@ -241,91 +194,20 @@ export const placeOrder = async (req, res, next) => {
       }
     }
 
-    // 2. Validate MenuItems availability & stock atomically before decrementing
-    const requestedIds = items.map((i) => i.menuItem);
-    const menuDocs = await MenuItem.find({ _id: { $in: requestedIds } });
-    const menuMap = new Map(menuDocs.map((m) => [m._id.toString(), m]));
+    // 2. Validate MenuItems availability & stock cleanly before decrementing
+    const { resolvedItems, total } = await reserveMenuItemsForOrder(items);
 
-    const resolvedItems = [];
-    let total = 0;
-
-    for (const line of items) {
-      const qty = Math.floor(Number(line.quantity || 0));
-      if (qty < 1) {
-        return res.status(400).json({ success: false, message: 'Item quantity must be at least 1' });
-      }
-      const doc = menuMap.get(String(line.menuItem));
-      if (!doc || !doc.availability || doc.stock <= 0) {
-        return res.status(400).json({
-          success: false,
-          message: `${doc?.name || 'Requested item'} is currently sold out or unavailable`,
-        });
-      }
-      if (doc.stock < qty) {
-        return res.status(400).json({
-          success: false,
-          message: `Insufficient stock for ${doc.name} (only ${doc.stock} remaining)`,
-        });
-      }
-      const subtotal = doc.price * qty;
-      total += subtotal;
-      resolvedItems.push({
-        doc,
-        payload: {
-          menuItem: doc._id,
-          name: doc.name,
-          price: doc.price,
-          quantity: qty,
-          subtotal,
-        },
-      });
-    }
-
-    // 3. Decrement stock & hide sold-out items (stock === 0 -> availability = false)
-    for (const entry of resolvedItems) {
-      entry.doc.stock = Math.max(0, entry.doc.stock - entry.payload.quantity);
-      if (entry.doc.stock === 0) {
-        entry.doc.availability = false;
-      }
-      await entry.doc.save();
-    }
-
-    const token = await generatePickupToken();
-    const isPaidImmediate = method === 'online' && Boolean(payNow);
-    const initialPayStatus = isPaidImmediate ? 'Paid' : 'Pending';
-    const txnId = isPaidImmediate
-      ? transactionId || `ONL-${crypto.randomBytes(4).toString('hex').toUpperCase()}`
-      : '';
-
-    const order = await CanteenOrder.create({
-      user: req.user._id,
-      items: resolvedItems.map((r) => r.payload),
+    const { order, payment } = await createCanteenOrderWithPayment({
+      customerId: req.user._id,
+      actorId: req.user._id,
+      resolvedItems,
       total,
-      pickupTime: String(pickupTime).trim(),
-      token,
-      status: 'Placed',
-      paymentMethod: method,
-      paymentStatus: initialPayStatus,
-      notes: String(notes || '').trim(),
-      statusHistory: [
-        {
-          status: 'Placed',
-          by: req.user._id,
-          remark: `Order placed (${method}, ${initialPayStatus})`,
-          at: new Date(),
-        },
-      ],
-    });
-
-    const payment = await Payment.create({
-      order: order._id,
-      user: req.user._id,
+      pickupTime,
       method,
-      amount: total,
-      status: initialPayStatus,
-      transactionId: txnId,
-      confirmedBy: isPaidImmediate ? req.user._id : null,
-      paidAt: isPaidImmediate ? new Date() : null,
+      payNow,
+      notes,
+      transactionId,
+      orderType: 'regular',
     });
 
     await logAudit(req, 'CANTEEN_ORDER_PLACED', 'CanteenOrder', order._id, {
@@ -333,8 +215,8 @@ export const placeOrder = async (req, res, next) => {
       total: order.total,
       pickupTime: order.pickupTime,
       paymentMethod: method,
-      paymentStatus: initialPayStatus,
-      transactionId: txnId,
+      paymentStatus: order.paymentStatus,
+      transactionId: payment.transactionId,
     });
 
     await alertOrderParticipants({
@@ -388,14 +270,19 @@ export const getMyOrders = async (req, res, next) => {
 // @access  Private (canteen.manage)
 export const getCanteenOrdersQueue = async (req, res, next) => {
   try {
-    const { status } = req.query;
+    const { status, orderType } = req.query;
     const query = {};
     if (status && ORDER_STATUSES.includes(status)) {
       query.status = status;
     }
+    if (orderType && ORDER_TYPES.includes(orderType)) {
+      query.orderType = orderType;
+    }
 
     const orders = await CanteenOrder.find(query)
       .populate('user', 'name email role department')
+      .populate('linkedRequest', 'requestId title status')
+      .populate('routedTo', 'name designation')
       .sort({ createdAt: 1 })
       .limit(100);
 
@@ -491,6 +378,7 @@ export const updateOrderStatus = async (req, res, next) => {
 // @access  Private (canteen.order / canteen.manage)
 export const markOrderPaid = async (req, res, next) => {
   try {
+    assertNoSensitivePaymentCredentials(req.body);
     const order = await CanteenOrder.findById(req.params.id);
     if (!order) {
       return res.status(404).json({ success: false, message: 'Order not found' });
@@ -533,6 +421,7 @@ export const markOrderPaid = async (req, res, next) => {
     payment.transactionId = txnId;
     payment.confirmedBy = req.user._id;
     payment.paidAt = new Date();
+    payment.confirmationSource = payment.confirmationSource || 'direct';
     await payment.save();
 
     order.paymentMethod = method;
@@ -755,6 +644,433 @@ export const submitOrderFeedback = async (req, res, next) => {
       success: true,
       data: order,
       message: 'Thank you for rating your canteen order!',
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Generate an order-specific Sandbox QR payment intent (Razorpay / Cashfree)
+// @route   POST /api/canteen/orders/:id/qr-intent
+// @access  Private (ordering customer or Canteen staff)
+export const createOrderQrIntent = async (req, res, next) => {
+  try {
+    assertNoSensitivePaymentCredentials(req.body);
+    const order = await CanteenOrder.findById(req.params.id);
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Order not found' });
+    }
+    if (order.status === 'Cancelled') {
+      return res.status(400).json({ success: false, message: 'Cannot generate QR for a cancelled order' });
+    }
+
+    const staffUser = isCanteenStaff(req.user);
+    const isOwner = order.user.toString() === req.user._id.toString();
+    if (!staffUser && !isOwner) {
+      return res.status(403).json({ success: false, message: 'Forbidden' });
+    }
+
+    const payment = await Payment.findOne({ order: order._id });
+    if (!payment) {
+      return res.status(404).json({ success: false, message: 'Payment record not found' });
+    }
+    if (payment.status !== 'Pending') {
+      return res.status(400).json({
+        success: false,
+        message: `QR intent unavailable because payment is already ${payment.status}`,
+      });
+    }
+
+    const qrIntent = await createQrPaymentIntent({
+      order,
+      requestedProvider: req.body.provider,
+    });
+
+    payment.provider = qrIntent.provider;
+    payment.mode = qrIntent.mode;
+    payment.providerOrderId = qrIntent.providerOrderId;
+    payment.qrPayload = qrIntent.qrPayload;
+    payment.qrDataUrl = qrIntent.qrDataUrl;
+    payment.qrExpiresAt = qrIntent.expiresAt;
+    await payment.save();
+
+    await logAudit(req, 'CANTEEN_PAYMENT_QR_CREATED', 'Payment', payment._id, {
+      orderId: order._id,
+      token: order.token,
+      provider: qrIntent.provider,
+      mode: qrIntent.mode,
+      amount: qrIntent.amount,
+      providerOrderId: qrIntent.providerOrderId,
+    });
+
+    res.json({
+      success: true,
+      data: { order, payment, qrIntent },
+      message: `Sandbox QR generated for ${order.token} (₹${qrIntent.amount})`,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Confirm Sandbox QR payment OR manual counter transaction-ID fallback -> Paid
+// @route   POST /api/canteen/orders/:id/qr-confirm
+// @access  Private (ordering customer in sandbox, or Canteen staff for manual fallback)
+export const confirmOrderQrPayment = async (req, res, next) => {
+  try {
+    assertNoSensitivePaymentCredentials(req.body);
+    const order = await CanteenOrder.findById(req.params.id);
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Order not found' });
+    }
+    if (order.status === 'Cancelled') {
+      return res.status(400).json({ success: false, message: 'Cannot confirm payment for a cancelled order' });
+    }
+
+    const staffUser = isCanteenStaff(req.user);
+    const isOwner = order.user.toString() === req.user._id.toString();
+    if (!staffUser && !isOwner) {
+      return res.status(403).json({ success: false, message: 'Forbidden' });
+    }
+
+    const payment = await Payment.findOne({ order: order._id });
+    if (!payment) {
+      return res.status(404).json({ success: false, message: 'Payment record not found' });
+    }
+    if (payment.status !== 'Pending') {
+      return res.status(400).json({
+        success: false,
+        message: `Payment is already ${payment.status}`,
+      });
+    }
+
+    const verification = verifySandboxPayment({
+      payment,
+      order,
+      providerPaymentId: req.body.providerPaymentId,
+      transactionId: req.body.transactionId,
+      signature: req.body.signature,
+      manualFallback: Boolean(req.body.manualFallback),
+      isStaff: staffUser,
+    });
+
+    payment.method = req.body.method === 'cash' && verification.confirmationSource === 'manual_counter'
+      ? 'cash'
+      : 'online';
+    payment.status = 'Paid';
+    payment.provider = verification.provider;
+    payment.providerOrderId = verification.providerOrderId;
+    payment.providerPaymentId = verification.providerPaymentId;
+    payment.transactionId = verification.transactionId;
+    payment.confirmationSource = verification.confirmationSource;
+    payment.confirmedBy = req.user._id;
+    payment.paidAt = new Date();
+    await payment.save();
+
+    order.paymentMethod = payment.method;
+    order.paymentStatus = 'Paid';
+    order.statusHistory.push({
+      status: order.status,
+      by: req.user._id,
+      remark:
+        verification.confirmationSource === 'manual_counter'
+          ? `Payment verified via Counter manual transaction ID (${verification.transactionId})`
+          : `Sandbox ${verification.provider} QR payment confirmed (${verification.transactionId})`,
+      at: new Date(),
+    });
+    await order.save();
+
+    await logAudit(req, 'CANTEEN_PAYMENT_PAID', 'Payment', payment._id, {
+      orderId: order._id,
+      token: order.token,
+      method: payment.method,
+      provider: payment.provider,
+      confirmationSource: payment.confirmationSource,
+      transactionId: payment.transactionId,
+      amount: payment.amount,
+    });
+
+    await alertOrderParticipants({
+      customerId: order.user,
+      extraRecipientIds: [order.routedTo],
+      actorId: req.user._id,
+      title: `Payment Confirmed: ${order.token}`,
+      message: `Payment of ₹${payment.amount} (${payment.provider}) verified for order ${order.token}. Kitchen preparation can begin.`,
+      order,
+      link: staffUser ? '/canteen/manage' : '/canteen/my-orders',
+    });
+
+    res.json({
+      success: true,
+      data: { order, payment },
+      message: `Payment confirmed for ${order.token} — ready for kitchen preparation`,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    List approved student events eligible for Bulk Event Catering
+// @route   GET /api/canteen/catering/events
+// @access  Private (canteen.order or canteen.manage)
+export const getApprovedCateringEvents = async (req, res, next) => {
+  try {
+    const staffUser = isCanteenStaff(req.user);
+    const query = {
+      type: 'student_event',
+      status: { $in: ['approved', 'completed'] },
+    };
+    if (!staffUser) {
+      query.$or = [
+        { requester: req.user._id },
+        { 'details.facultyCoordinatorId': req.user._id },
+        { 'details.facultyCoordinatorId': req.user._id.toString() },
+      ];
+    }
+
+    const approvedEvents = await Request.find(query)
+      .populate('requester', 'name email department role')
+      .sort({ updatedAt: -1 })
+      .limit(50);
+
+    const requestIds = approvedEvents.map((r) => r._id);
+    const linkedOrders =
+      requestIds.length > 0
+        ? await CanteenOrder.find({
+            orderType: 'event_catering',
+            linkedRequest: { $in: requestIds },
+          }).select('_id token status paymentStatus total linkedRequest eventTitle pickupTime')
+        : [];
+
+    res.json({
+      success: true,
+      data: {
+        events: approvedEvents,
+        linkedOrders,
+      },
+      message: 'Approved catering events retrieved',
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Create a bulk catering order linked to an approved event request routed to Canteen Manager
+// @route   POST /api/canteen/catering/orders
+// @access  Private (Event Organizer / Coordinator or Canteen Staff/Manager)
+export const placeBulkEventCateringOrder = async (req, res, next) => {
+  try {
+    assertNoSensitivePaymentCredentials(req.body);
+    const {
+      linkedRequestId,
+      items = [],
+      pickupTime,
+      method = 'online',
+      payNow = false,
+      expectedHeadcount = 0,
+      notes = '',
+      transactionId = '',
+    } = req.body;
+
+    if (!linkedRequestId) {
+      return res.status(400).json({ success: false, message: 'linkedRequestId is required' });
+    }
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ success: false, message: 'Bulk catering items cannot be empty' });
+    }
+    if (!['online', 'cash'].includes(method)) {
+      return res.status(400).json({ success: false, message: "Payment method must be 'online' or 'cash'" });
+    }
+
+    const eventReq = await Request.findById(linkedRequestId);
+    if (!eventReq) {
+      return res.status(404).json({ success: false, message: 'Linked event request not found' });
+    }
+    if (eventReq.type !== 'student_event') {
+      return res.status(400).json({
+        success: false,
+        message: 'Bulk event catering orders can only link to student_event requests',
+      });
+    }
+    if (!['approved', 'completed'].includes(eventReq.status)) {
+      return res.status(400).json({
+        success: false,
+        message: `Event request '${eventReq.requestId}' must be approved before placing a bulk catering order`,
+      });
+    }
+
+    const staffUser = isCanteenStaff(req.user);
+    const isRequester = eventReq.requester?.toString() === req.user._id.toString();
+    const isCoordinator =
+      eventReq.details?.facultyCoordinatorId?.toString() === req.user._id.toString();
+    if (!staffUser && !isRequester && !isCoordinator) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only the approved event organizer, coordinator, or Canteen staff can place a bulk catering order for this event',
+      });
+    }
+
+    const { resolvedItems, total } = await reserveMenuItemsForOrder(items);
+    const canteenManager = await findCanteenManager();
+    const resolvedPickup =
+      (pickupTime && String(pickupTime).trim()) ||
+      eventReq.details?.cateringPickupTime ||
+      `${eventReq.details?.eventDate || 'Event Day'} ${eventReq.details?.startTime || '12:00'}`.trim();
+
+    const { order, payment } = await createCanteenOrderWithPayment({
+      customerId: eventReq.requester || req.user._id,
+      actorId: req.user._id,
+      resolvedItems,
+      total,
+      pickupTime: resolvedPickup,
+      method,
+      payNow,
+      notes: notes || `Bulk catering for approved event ${eventReq.requestId}`,
+      transactionId,
+      orderType: 'event_catering',
+      linkedRequest: eventReq._id,
+      linkedEvent: eventReq.executionResult?.eventId || null,
+      eventTitle: eventReq.title,
+      routedTo: canteenManager?._id || null,
+      expectedHeadcount: Number(expectedHeadcount || eventReq.details?.capacity || 0),
+    });
+
+    await logAudit(req, 'CANTEEN_EVENT_CATERING_CREATED', 'CanteenOrder', order._id, {
+      token: order.token,
+      linkedRequestId: eventReq._id,
+      requestId: eventReq.requestId,
+      routedTo: canteenManager?._id || null,
+      total: order.total,
+    });
+
+    await alertOrderParticipants({
+      customerId: order.user,
+      extraRecipientIds: [eventReq.details?.facultyCoordinatorId, canteenManager?._id],
+      actorId: req.user._id,
+      title: `Bulk Event Catering: ${order.token}`,
+      message: `Bulk catering order ${order.token} (₹${order.total}) linked to '${eventReq.title}' routed to Canteen Manager.`,
+      order,
+      link: '/canteen/manage',
+    });
+
+    res.status(201).json({
+      success: true,
+      data: { order, payment },
+      message: `Bulk event catering order ${order.token} created and routed to Canteen Manager`,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Daily sales split report (cash vs online) for Canteen Manager & Administrative Officer
+// @route   GET /api/canteen/reports/daily-sales
+// @access  Private (canteen.reports)
+export const getDailySalesReport = async (req, res, next) => {
+  try {
+    const requestedDate = req.query.date
+      ? String(req.query.date).slice(0, 10)
+      : new Date().toISOString().slice(0, 10);
+
+    const parsedDay = new Date(`${requestedDate}T00:00:00.000Z`);
+    if (Number.isNaN(parsedDay.getTime())) {
+      return res.status(400).json({ success: false, message: 'Invalid date parameter (expected YYYY-MM-DD)' });
+    }
+
+    const startOfDay = new Date(parsedDay);
+    const endOfDay = new Date(parsedDay);
+    endOfDay.setUTCHours(23, 59, 59, 999);
+
+    const [payments, orders] = await Promise.all([
+      Payment.find({
+        $or: [
+          { paidAt: { $gte: startOfDay, $lte: endOfDay } },
+          { createdAt: { $gte: startOfDay, $lte: endOfDay } },
+        ],
+      }),
+      CanteenOrder.find({ createdAt: { $gte: startOfDay, $lte: endOfDay } }),
+    ]);
+
+    const orderMap = new Map((orders || []).map((o) => [o._id.toString(), o]));
+
+    const inDayWindow = (p) => {
+      const refDate = new Date(p.paidAt || p.refundedAt || p.createdAt || Date.now());
+      return refDate >= startOfDay && refDate <= endOfDay;
+    };
+
+    const makeBucket = () => ({
+      paidCount: 0,
+      paidAmount: 0,
+      refundedCount: 0,
+      refundedAmount: 0,
+      pendingCount: 0,
+      pendingAmount: 0,
+      netSales: 0,
+    });
+
+    const cash = makeBucket();
+    const online = makeBucket();
+    const providerBreakdown = {};
+    let eventCateringOrderCount = 0;
+    let eventCateringSales = 0;
+
+    for (const p of payments || []) {
+      if (!inDayWindow(p)) continue;
+      const bucket = p.method === 'cash' ? cash : online;
+      const amount = Number(p.amount || 0);
+      const linkedOrder = orderMap.get(p.order?.toString());
+      const isEventOrder = linkedOrder?.orderType === 'event_catering';
+
+      if (p.status === 'Paid') {
+        bucket.paidCount += 1;
+        bucket.paidAmount += amount;
+        bucket.netSales += amount;
+
+        const provKey = p.provider || (p.method === 'cash' ? 'manual' : 'sandbox');
+        if (!providerBreakdown[provKey]) {
+          providerBreakdown[provKey] = { count: 0, amount: 0 };
+        }
+        providerBreakdown[provKey].count += 1;
+        providerBreakdown[provKey].amount += amount;
+
+        if (isEventOrder) {
+          eventCateringOrderCount += 1;
+          eventCateringSales += amount;
+        }
+      } else if (p.status === 'Refunded') {
+        bucket.refundedCount += 1;
+        bucket.refundedAmount += amount;
+      } else {
+        bucket.pendingCount += 1;
+        bucket.pendingAmount += amount;
+      }
+    }
+
+    const netRevenue = cash.netSales + online.netSales;
+    const totalRefunded = cash.refundedAmount + online.refundedAmount;
+    const totalPaidOrders = cash.paidCount + online.paidCount;
+
+    res.json({
+      success: true,
+      data: {
+        date: requestedDate,
+        cash,
+        online,
+        totals: {
+          totalPaidOrders,
+          grossSales: netRevenue + totalRefunded,
+          totalRefunded,
+          netRevenue,
+          cashSharePercent: netRevenue > 0 ? Math.round((cash.netSales / netRevenue) * 100) : 0,
+          onlineSharePercent: netRevenue > 0 ? Math.round((online.netSales / netRevenue) * 100) : 0,
+        },
+        providerBreakdown,
+        eventCatering: {
+          orderCount: eventCateringOrderCount,
+          netRevenue: eventCateringSales,
+        },
+      },
+      message: `Daily sales breakdown for ${requestedDate}`,
     });
   } catch (error) {
     next(error);

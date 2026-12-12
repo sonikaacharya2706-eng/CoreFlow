@@ -136,6 +136,13 @@ export const NAV_GROUPS = [
         permission: ROUTE_PERMISSIONS['/canteen/manage'],
         matchPaths: ['/canteen/manage'],
       },
+      {
+        label: 'Canteen Sales',
+        path: '/canteen/reports',
+        icon: 'barChart',
+        permission: ROUTE_PERMISSIONS['/canteen/reports'],
+        matchPaths: ['/canteen/reports'],
+      },
     ],
   },
   {

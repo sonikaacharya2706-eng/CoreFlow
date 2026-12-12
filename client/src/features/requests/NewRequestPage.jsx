@@ -89,6 +89,9 @@ const NewRequestPage = () => {
   const [coordinators, setCoordinators] = useState([]);
   const [classrooms, setClassrooms] = useState([]);
   const [classroomId, setClassroomId] = useState('');
+  const [requiresCatering, setRequiresCatering] = useState(false);
+  const [cateringHeadcount, setCateringHeadcount] = useState('50');
+  const [cateringNotes, setCateringNotes] = useState('');
   const [preview, setPreview] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -258,6 +261,12 @@ const NewRequestPage = () => {
       details.capacity = Number(capacity) || 0;
       if (facultyCoordinatorId) {
         details.facultyCoordinatorId = facultyCoordinatorId;
+      }
+      if (requiresCatering) {
+        details.requiresCatering = true;
+        details.cateringHeadcount = Number(cateringHeadcount || capacity) || 50;
+        details.cateringNotes = cateringNotes.trim();
+        details.cateringPickupTime = `${eventDate || 'Event Day'} ${startTime || '10:00'}`.trim();
       }
     } else if (type === 'purchase') {
       details.vendorName = vendorName.trim();
@@ -568,6 +577,37 @@ const NewRequestPage = () => {
                       onChange={(e) => setCapacity(e.target.value)}
                       className="w-full sm:w-44 px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                     />
+                  </div>
+
+                  <div className="p-3 rounded-lg border border-amber-200 bg-amber-50/50 space-y-2">
+                    <label className="flex items-center gap-2 text-xs font-semibold text-amber-900 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={requiresCatering}
+                        onChange={(e) => setRequiresCatering(e.target.checked)}
+                        className="rounded border-amber-300 text-brand-600"
+                      />
+                      Auto-raise Bulk Event Catering Order routed to Canteen Manager upon final approval
+                    </label>
+                    {requiresCatering && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                        <input
+                          type="number"
+                          min="1"
+                          value={cateringHeadcount}
+                          onChange={(e) => setCateringHeadcount(e.target.value)}
+                          placeholder="Catering headcount"
+                          className="px-3 py-1.5 text-sm rounded-lg border border-slate-300 bg-white text-slate-900"
+                        />
+                        <input
+                          type="text"
+                          value={cateringNotes}
+                          onChange={(e) => setCateringNotes(e.target.value)}
+                          placeholder="Menu / refreshment notes for Canteen Manager"
+                          className="px-3 py-1.5 text-sm rounded-lg border border-slate-300 bg-white text-slate-900"
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
               )}

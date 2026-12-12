@@ -222,6 +222,14 @@ export const isCanteenStaff = (user) => {
   return sector === 'canteen' && user.role !== 'student';
 };
 
+export const canViewCanteenSalesReport = (user) => {
+  if (!user) return false;
+  const desig = String(user.designation || '').trim().toLowerCase();
+  if (desig === 'canteen manager' || desig === 'administrative officer') return true;
+  const sector = normalizeSector(user.sector || user.department || '');
+  return sector === 'canteen' && user.role === 'hod';
+};
+
 /**
  * Exact permission matrix aligned with Section 4 & Section 7.
  * System Admin (`admin`) sits outside the approval/grievance chain.
@@ -347,6 +355,7 @@ export const PERMISSIONS = {
   'canteen.browse': { roles: REQUESTER_ROLES },
   'canteen.order': { roles: REQUESTER_ROLES },
   'canteen.manage': { roles: [], allowCanteen: true },
+  'canteen.reports': { roles: [], allowCanteenReport: true },
 };
 
 export const ROUTE_PERMISSIONS = {
@@ -409,6 +418,7 @@ export const ROUTE_PERMISSIONS = {
   '/canteen/menu': 'canteen.browse',
   '/canteen/my-orders': 'canteen.order',
   '/canteen/manage': 'canteen.manage',
+  '/canteen/reports': 'canteen.reports',
 };
 
 export const hasPermission = (user, permissionKey) => {
@@ -418,6 +428,7 @@ export const hasPermission = (user, permissionKey) => {
   if (rule.roles.includes(user.role)) return true;
   if (rule.allowCommittee && isCommitteeMember(user)) return true;
   if (rule.allowCanteen && isCanteenStaff(user)) return true;
+  if (rule.allowCanteenReport && canViewCanteenSalesReport(user)) return true;
   return false;
 };
 

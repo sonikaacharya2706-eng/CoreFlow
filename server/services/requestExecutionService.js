@@ -8,11 +8,21 @@ import Visitor from '../models/Visitor.js';
 import Claim from '../models/Claim.js';
 import LostFoundItem from '../models/LostFoundItem.js';
 import Complaint from '../models/Complaint.js';
+import MenuItem from '../models/MenuItem.js';
+import CanteenOrder from '../models/CanteenOrder.js';
+import Payment from '../models/Payment.js';
+import AuditLog from '../models/AuditLog.js';
 import { timeToMinutes } from '../controllers/classroomController.js';
 import { generateVisitorPassCode } from './attendanceCrypto.js';
 import { emitToUsers } from './socket.js';
 import { notify } from './notificationService.js';
 import { WorkflowError } from '../workflows/approvalEngine.js';
+import {
+  findCanteenManager,
+  reserveMenuItemsForOrder,
+  createCanteenOrderWithPayment,
+  alertOrderParticipants,
+} from './canteenOrderService.js';
 
 const hasLiveDbOrMock = (fn) =>
   Boolean(mongoose.connection?.readyState === 1 && mongoose.connection?.db) ||
@@ -294,6 +304,101 @@ export const executePostStepSideEffects = async ({
       }
     }
 
+    // Auto-raise bulk event catering order routed to Canteen Manager when requested on an approved student event
+    let createdCatering = null;
+    const wantsCatering =
+      requestDoc.type === 'student_event' &&
+      (Boolean(details.requiresCatering) ||
+        (Array.isArray(details.cateringItems) && details.cateringItems.length > 0));
+
+    if (
+      wantsCatering &&
+      hasLiveDbOrMock(CanteenOrder.create) &&
+      hasLiveDbOrMock(Payment.create) &&
+      hasLiveDbOrMock(MenuItem.find)
+    ) {
+      try {
+        let itemsInput = Array.isArray(details.cateringItems)
+          ? details.cateringItems.filter((i) => i?.menuItem && Number(i?.quantity) > 0)
+          : [];
+
+        if (itemsInput.length === 0) {
+          const fallbackCatalog = await MenuItem.find({ availability: true, stock: { $gt: 0 } });
+          if (Array.isArray(fallbackCatalog) && fallbackCatalog.length > 0) {
+            const preferred =
+              fallbackCatalog.find((m) => /meal|box|thali|lunch|combo/i.test(m.name || '')) ||
+              fallbackCatalog[0];
+            const headcount = Math.max(1, Number(details.cateringHeadcount || details.capacity || 20));
+            const qty = Math.min(preferred.stock, Math.max(1, Math.ceil(headcount / 5)));
+            itemsInput = [{ menuItem: preferred._id, quantity: qty }];
+          }
+        }
+
+        if (itemsInput.length > 0) {
+          const { resolvedItems, total } = await reserveMenuItemsForOrder(itemsInput);
+          const canteenManager = await findCanteenManager();
+          const customerId =
+            details.facultyCoordinatorId || requestDoc.requester?._id || requestDoc.requester;
+
+          const { order: cateringOrder, payment: cateringPayment } =
+            await createCanteenOrderWithPayment({
+              customerId,
+              actorId: actor?._id || customerId,
+              resolvedItems,
+              total,
+              pickupTime:
+                details.cateringPickupTime ||
+                `${new Date(startAt).toISOString().slice(0, 10)} ${startTime}`,
+              method: details.cateringPaymentMethod === 'cash' ? 'cash' : 'online',
+              payNow: false,
+              notes: details.cateringNotes || `Auto-raised for approved event ${requestDoc.requestId}`,
+              orderType: 'event_catering',
+              linkedRequest: requestDoc._id,
+              linkedEvent: createdEvent?._id || null,
+              eventTitle: requestDoc.title,
+              routedTo: canteenManager?._id || null,
+              expectedHeadcount: Number(details.cateringHeadcount || details.capacity || 0),
+            });
+
+          createdCatering = {
+            orderId: cateringOrder._id,
+            paymentId: cateringPayment._id,
+            token: cateringOrder.token,
+            routedTo: canteenManager?._id || null,
+          };
+
+          if (hasLiveDbOrMock(AuditLog.create)) {
+            await AuditLog.create({
+              actor: actor?._id || null,
+              action: 'CANTEEN_EVENT_CATERING_AUTO_CREATED',
+              entity: 'CanteenOrder',
+              entityId: cateringOrder._id,
+              meta: {
+                token: cateringOrder.token,
+                requestId: requestDoc.requestId,
+                linkedEventId: createdEvent?._id || null,
+                routedTo: canteenManager?._id || null,
+                total: cateringOrder.total,
+              },
+              ip: '',
+            });
+          }
+
+          await alertOrderParticipants({
+            customerId,
+            extraRecipientIds: [requesterId, canteenManager?._id],
+            actorId: actor?._id,
+            title: `Event Catering Raised: ${cateringOrder.token}`,
+            message: `Approved event '${requestDoc.title}' automatically raised bulk catering order ${cateringOrder.token} (₹${cateringOrder.total}) routed to Canteen Manager.`,
+            order: cateringOrder,
+            link: '/canteen/manage',
+          });
+        }
+      } catch (cateringErr) {
+        console.error('[Event Catering Auto-Hook Error]:', cateringErr.message);
+      }
+    }
+
     const result = {
       executed: true,
       executedAt: new Date(),
@@ -302,6 +407,8 @@ export const executePostStepSideEffects = async ({
       eventId: createdEvent?._id || null,
       guestPassesEnabled: requestDoc.type === 'student_event',
       visitorPassIds: createdVisitors,
+      cateringOrderId: createdCatering?.orderId || null,
+      cateringToken: createdCatering?.token || null,
     };
 
     requestDoc.executionResult = result;

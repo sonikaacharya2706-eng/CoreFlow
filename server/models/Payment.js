@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 
 export const PAYMENT_METHODS = ['online', 'cash'];
 export const PAYMENT_STATUSES = ['Pending', 'Paid', 'Refunded'];
+export const PAYMENT_PROVIDERS = ['razorpay', 'cashfree', 'sandbox', 'manual'];
+export const CONFIRMATION_SOURCES = ['qr_sandbox', 'manual_counter', 'direct', ''];
 
 const paymentSchema = new mongoose.Schema(
   {
@@ -54,6 +56,44 @@ const paymentSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    provider: {
+      type: String,
+      enum: PAYMENT_PROVIDERS,
+      default: 'sandbox',
+    },
+    mode: {
+      type: String,
+      enum: ['sandbox', 'live'],
+      default: 'sandbox',
+    },
+    providerOrderId: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    providerPaymentId: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    qrPayload: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    qrDataUrl: {
+      type: String,
+      default: '',
+    },
+    qrExpiresAt: {
+      type: Date,
+      default: null,
+    },
+    confirmationSource: {
+      type: String,
+      enum: CONFIRMATION_SOURCES,
+      default: '',
+    },
   },
   {
     timestamps: true,
@@ -61,6 +101,7 @@ const paymentSchema = new mongoose.Schema(
 );
 
 paymentSchema.index({ user: 1, status: 1 });
+paymentSchema.index({ paidAt: -1, status: 1, method: 1 });
 
 const Payment = mongoose.model('Payment', paymentSchema);
 export default Payment;

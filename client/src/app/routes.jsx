@@ -31,6 +31,7 @@ import AdminWorkflowPlaceholder from '../features/admin/AdminWorkflowPlaceholder
 import CanteenMenuOrderPage from '../features/canteen/CanteenMenuOrderPage';
 import MyCanteenOrdersPage from '../features/canteen/MyCanteenOrdersPage';
 import CanteenStaffConsolePage from '../features/canteen/CanteenStaffConsolePage';
+import CanteenSalesReportPage from '../features/canteen/CanteenSalesReportPage';
 
 // Rooms & Timetable
 import RoomStatusBoard from '../pages/m1/RoomStatusBoard';
@@ -161,6 +162,7 @@ const AppRoutes = () => (
       <Route path="/canteen/menu" element={guard('/canteen/menu', <CanteenMenuOrderPage />)} />
       <Route path="/canteen/my-orders" element={guard('/canteen/my-orders', <MyCanteenOrdersPage />)} />
       <Route path="/canteen/manage" element={guard('/canteen/manage', <CanteenStaffConsolePage />)} />
+      <Route path="/canteen/reports" element={guard('/canteen/reports', <CanteenSalesReportPage />)} />
 
       {/* Administration */}
       <Route path="/admin/users" element={guard('/admin/users', <UserManagement />)} />

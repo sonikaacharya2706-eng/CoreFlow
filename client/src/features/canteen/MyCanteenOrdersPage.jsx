@@ -11,6 +11,8 @@ import {
   Clock,
   CheckCircle2,
   RotateCcw,
+  QrCode,
+  Sparkles,
 } from 'lucide-react';
 import api from '../../api/axios';
 import Card from '../../components/common/Card';
@@ -32,6 +34,8 @@ const MyCanteenOrdersPage = () => {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState(null);
   const [feedbackDrafts, setFeedbackDrafts] = useState({});
+  const [qrProvider, setQrProvider] = useState('razorpay');
+  const [activeQrByOrder, setActiveQrByOrder] = useState({});
 
   const fetchOrders = async () => {
     try {
@@ -57,14 +61,37 @@ const MyCanteenOrdersPage = () => {
     return () => socket.off('canteen:order-updated', handleUpdate);
   }, [socket]);
 
-  const handlePayOnline = async (orderId) => {
+  const handleGenerateQr = async (orderId) => {
     setBusyId(orderId);
     try {
-      await api.post(`/canteen/orders/${orderId}/pay`, { method: 'online' });
-      toast.success('Online payment confirmed!');
+      const res = await api.post(`/canteen/orders/${orderId}/qr-intent`, { provider: qrProvider });
+      const intent = res.data?.qrIntent || res.data?.payment;
+      setActiveQrByOrder((prev) => ({ ...prev, [orderId]: intent }));
+      toast.success(`Sandbox QR generated via ${intent.provider}`);
       fetchOrders();
     } catch (err) {
-      toast.error(err.message || 'Payment failed');
+      toast.error(err.message || 'Could not generate QR intent');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleConfirmSandboxQr = async (orderId) => {
+    const intent = activeQrByOrder[orderId];
+    setBusyId(orderId);
+    try {
+      await api.post(`/canteen/orders/${orderId}/qr-confirm`, {
+        signature: intent?.sandboxSignature || '',
+      });
+      toast.success('Sandbox QR payment confirmed! Kitchen can now prepare your order.');
+      setActiveQrByOrder((prev) => {
+        const copy = { ...prev };
+        delete copy[orderId];
+        return copy;
+      });
+      fetchOrders();
+    } catch (err) {
+      toast.error(err.message || 'QR payment confirmation failed');
     } finally {
       setBusyId(null);
     }
@@ -118,7 +145,7 @@ const MyCanteenOrdersPage = () => {
             My Canteen Orders
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Live order token status, online payments, cancellations/refunds, and post-pickup feedback.
+            Live pickup tokens, Sandbox QR payments (Razorpay / Cashfree), bulk event catering, cancellations, and feedback.
           </p>
         </div>
         <Link to="/canteen/menu">
@@ -147,22 +174,31 @@ const MyCanteenOrdersPage = () => {
             const currentStepIdx = FLOW_STEPS.indexOf(order.status);
             const draft = feedbackDrafts[order._id] || { rating: 5, comment: '' };
             const canCancel = ['Placed', 'Accepted'].includes(order.status);
+            const qrData =
+              activeQrByOrder[order._id] ||
+              (order.payment?.qrDataUrl && order.paymentStatus === 'Pending'
+                ? order.payment
+                : null);
 
             return (
               <Card key={order._id} className="space-y-4">
-                {/* Header */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
                   <div className="flex flex-wrap items-center gap-3">
                     <span className="px-3 py-1 rounded-lg bg-slate-900 text-white font-mono text-sm font-bold">
                       {order.token}
                     </span>
-                    <div>
-                      <div className="flex items-center gap-2 text-xs text-slate-500">
-                        <Clock className="w-3.5 h-3.5" />
-                        <span>Pickup: {order.pickupTime}</span>
-                        <span>•</span>
-                        <span>{order.createdAt ? format(new Date(order.createdAt), 'MMM d, h:mm a') : ''}</span>
-                      </div>
+                    {order.orderType === 'event_catering' && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">
+                        <Sparkles className="w-3 h-3" /> Event Catering: {order.eventTitle}
+                      </span>
+                    )}
+                    <div className="flex items-center gap-2 text-xs text-slate-500">
+                      <Clock className="w-3.5 h-3.5" />
+                      <span>Pickup: {order.pickupTime}</span>
+                      <span>•</span>
+                      <span>
+                        {order.createdAt ? format(new Date(order.createdAt), 'MMM d, h:mm a') : ''}
+                      </span>
                     </div>
                   </div>
 
@@ -178,7 +214,6 @@ const MyCanteenOrdersPage = () => {
                   </div>
                 </div>
 
-                {/* Progress Stepper */}
                 {order.status === 'Cancelled' ? (
                   <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-between gap-2 text-sm text-rose-800">
                     <div className="flex items-center gap-2">
@@ -222,7 +257,6 @@ const MyCanteenOrdersPage = () => {
                   </div>
                 )}
 
-                {/* Line Items */}
                 <div className="bg-slate-50 rounded-lg p-3 space-y-1.5">
                   {(order.items || []).map((line, i) => (
                     <div key={`${order._id}-item-${i}`} className="flex justify-between text-sm">
@@ -239,19 +273,60 @@ const MyCanteenOrdersPage = () => {
                   )}
                 </div>
 
-                {/* Actions */}
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap gap-2">
-                    {order.status !== 'Cancelled' && order.paymentStatus === 'Pending' && (
+                {/* Sandbox QR Display */}
+                {order.status !== 'Cancelled' && order.paymentStatus === 'Pending' && qrData?.qrDataUrl && (
+                  <div className="p-4 rounded-xl border border-brand-200 bg-brand-50/40 flex flex-col sm:flex-row items-center gap-4">
+                    <img
+                      src={qrData.qrDataUrl}
+                      alt={`QR for ${order.token}`}
+                      className="w-36 h-36 rounded-lg border border-slate-200 bg-white p-1.5"
+                    />
+                    <div className="flex-1 space-y-2 text-sm">
+                      <p className="font-bold text-slate-900">
+                        Sandbox Payment QR ({String(qrData.provider || 'razorpay').toUpperCase()}) — ₹{order.total}
+                      </p>
+                      <p className="text-xs text-slate-600 font-mono break-all">
+                        Ref: {qrData.providerOrderId}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Sandbox test flow: no card numbers or personal UPI credentials are stored.
+                      </p>
                       <Button
                         size="sm"
                         variant="primary"
-                        icon={CreditCard}
+                        icon={CheckCircle2}
                         loading={busyId === order._id}
-                        onClick={() => handlePayOnline(order._id)}
+                        onClick={() => handleConfirmSandboxQr(order._id)}
                       >
-                        Pay Online Now
+                        Simulate Sandbox QR Paid (₹{order.total})
                       </Button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {order.status !== 'Cancelled' && order.paymentStatus === 'Pending' && (
+                      <>
+                        <select
+                          value={qrProvider}
+                          onChange={(e) => setQrProvider(e.target.value)}
+                          className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white"
+                          aria-label="Sandbox QR Provider"
+                        >
+                          <option value="razorpay">Razorpay Sandbox</option>
+                          <option value="cashfree">Cashfree Sandbox</option>
+                        </select>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          icon={QrCode}
+                          loading={busyId === order._id}
+                          onClick={() => handleGenerateQr(order._id)}
+                        >
+                          {qrData?.qrDataUrl ? 'Regenerate QR' : 'Pay via Sandbox QR'}
+                        </Button>
+                      </>
                     )}
 
                     {canCancel && (
@@ -278,7 +353,6 @@ const MyCanteenOrdersPage = () => {
                   )}
                 </div>
 
-                {/* Post-Pickup Feedback */}
                 {order.status === 'Collected' && !order.feedback?.rating && (
                   <div className="p-3 rounded-lg border border-brand-100 bg-brand-50/40 space-y-2">
                     <p className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">

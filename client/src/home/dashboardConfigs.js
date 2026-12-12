@@ -108,6 +108,7 @@ export const DASHBOARD_CONFIGS = {
       { label: 'Pending Approvals', path: '/approvals/pending', permission: 'approvals.view' },
       { label: 'Ticket Dispatch', path: '/m4/manager', permission: 'complaints.assign' },
       { label: 'Room Bookings', path: '/m1/bookings', permission: 'rooms.book' },
+      { label: 'Canteen Sales', path: '/canteen/reports', permission: 'canteen.reports' },
     ],
   },
   office_superintendent: {
@@ -175,6 +176,7 @@ export const DASHBOARD_CONFIGS = {
     myWorkTitle: 'Canteen Queue & Submissions',
     quickLinks: [
       { label: 'Canteen Console', path: '/canteen/manage', permission: 'canteen.manage' },
+      { label: 'Daily Sales Split', path: '/canteen/reports', permission: 'canteen.reports' },
       { label: 'Pending Approvals', path: '/approvals/pending', permission: 'approvals.view' },
       { label: 'My Requests', path: '/requests/mine', permission: 'requests.viewOwn' },
     ],

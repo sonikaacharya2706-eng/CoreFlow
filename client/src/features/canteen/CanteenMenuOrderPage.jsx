@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   AlertCircle,
   ClipboardList,
+  Sparkles,
 } from 'lucide-react';
 import api from '../../api/axios';
 import Card from '../../components/common/Card';
@@ -47,12 +48,18 @@ const CanteenMenuOrderPage = () => {
   const [payNow, setPayNow] = useState(true);
   const [notes, setNotes] = useState('');
   const [placedOrder, setPlacedOrder] = useState(null);
+  const [approvedEvents, setApprovedEvents] = useState([]);
+  const [linkedEventReqId, setLinkedEventReqId] = useState('');
 
   const fetchMenu = async () => {
     try {
-      const res = await api.get('/canteen/menu');
-      setItems(res.data || []);
-      if (res.meta) setMeta(res.meta);
+      const [menuRes, evRes] = await Promise.all([
+        api.get('/canteen/menu'),
+        api.get('/canteen/catering/events').catch(() => ({ data: { events: [] } })),
+      ]);
+      setItems(menuRes.data || []);
+      if (menuRes.meta) setMeta(menuRes.meta);
+      setApprovedEvents(evRes.data?.events || []);
     } catch (err) {
       toast.error(err.message || 'Failed to load canteen menu');
     } finally {
@@ -127,10 +134,16 @@ const CanteenMenuOrderPage = () => {
         notes: notes.trim(),
       };
 
-      const res = await api.post('/canteen/orders', payload);
+      const res = linkedEventReqId
+        ? await api.post('/canteen/catering/orders', {
+            ...payload,
+            linkedRequestId: linkedEventReqId,
+          })
+        : await api.post('/canteen/orders', payload);
       setPlacedOrder(res.data?.order || res.data);
       setCart({});
       setNotes('');
+      setLinkedEventReqId('');
       toast.success(`Order placed! Pickup Token: ${res.data?.order?.token || ''}`);
       fetchMenu();
     } catch (err) {
@@ -372,6 +385,26 @@ const CanteenMenuOrderPage = () => {
                   <span>
                     Large order (₹{meta.largeOrderPrepayThreshold}+): Payment must be completed before kitchen starts preparing.
                   </span>
+                </div>
+              )}
+
+              {approvedEvents.length > 0 && (
+                <div>
+                  <label className="block text-xs font-medium text-amber-800 mb-1 flex items-center gap-1">
+                    <Sparkles className="w-3.5 h-3.5" /> Link to Approved Event Catering (Optional)
+                  </label>
+                  <select
+                    value={linkedEventReqId}
+                    onChange={(e) => setLinkedEventReqId(e.target.value)}
+                    className="w-full px-3 py-2 border border-amber-200 rounded-lg text-sm bg-amber-50/40 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  >
+                    <option value="">Regular Canteen Order (Personal)</option>
+                    {approvedEvents.map((ev) => (
+                      <option key={ev._id} value={ev._id}>
+                        {ev.requestId}: {ev.title}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               )}
 

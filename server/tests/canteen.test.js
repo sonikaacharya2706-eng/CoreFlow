@@ -6,11 +6,14 @@ import User from '../models/User.js';
 import MenuItem from '../models/MenuItem.js';
 import CanteenOrder from '../models/CanteenOrder.js';
 import Payment from '../models/Payment.js';
+import Request from '../models/Request.js';
+import Event from '../models/Event.js';
 import Notification from '../models/Notification.js';
 import AuditLog from '../models/AuditLog.js';
 import * as socketService from '../services/socket.js';
 import { generateToken } from '../utils/jwt.js';
 import { canTransitionOrderStatus } from '../controllers/canteenController.js';
+import { executePostStepSideEffects } from '../services/requestExecutionService.js';
 
 const { hoistedAudits } = vi.hoisted(() => ({ hoistedAudits: [] }));
 
@@ -61,11 +64,14 @@ describe('Canteen Online Ordering API, Payments, Stock & Scoped Notifications', 
   let canteenManager;
   let plainMaint;
   let admin;
+  let adminOfficer;
+  let facultyCoord;
 
   let usersById;
   let menuStore;
   let ordersStore;
   let paymentsStore;
+  let requestsStore;
   let insertedNotifications;
   let insertedAudits;
   let socketEmits;
@@ -122,6 +128,23 @@ describe('Canteen Online Ordering API, Payments, Stock & Scoped Notifications', 
       department: 'administration',
       isActive: true,
     };
+    adminOfficer = {
+      _id: makeId(),
+      name: 'Kavita Rao',
+      role: 'office',
+      designation: 'Administrative Officer',
+      department: 'office',
+      sector: 'office',
+      isActive: true,
+    };
+    facultyCoord = {
+      _id: makeId(),
+      name: 'Prof. Nikhil Verma',
+      role: 'faculty',
+      designation: 'CA',
+      department: 'ISE',
+      isActive: true,
+    };
 
     usersById = {
       [student._id]: student,
@@ -130,6 +153,8 @@ describe('Canteen Online Ordering API, Payments, Stock & Scoped Notifications', 
       [canteenManager._id]: canteenManager,
       [plainMaint._id]: plainMaint,
       [admin._id]: admin,
+      [adminOfficer._id]: adminOfficer,
+      [facultyCoord._id]: facultyCoord,
     };
 
     const wrapMenuDoc = (raw) => {
@@ -207,6 +232,7 @@ describe('Canteen Online Ordering API, Payments, Stock & Scoped Notifications', 
 
     ordersStore = [];
     paymentsStore = [];
+    requestsStore = [];
     insertedNotifications = [];
     hoistedAudits.length = 0;
     insertedAudits = hoistedAudits;
@@ -232,6 +258,7 @@ describe('Canteen Online Ordering API, Payments, Stock & Scoped Notifications', 
     vi.spyOn(User, 'findById').mockImplementation((id) =>
       makeQuery(usersById[id?.toString()] || null)
     );
+    vi.spyOn(User, 'findOne').mockImplementation(() => makeQuery(canteenManager));
     vi.spyOn(User, 'find').mockImplementation(() =>
       makeQuery([counterStaff, canteenManager])
     );
@@ -267,7 +294,9 @@ describe('Canteen Online Ordering API, Payments, Stock & Scoped Notifications', 
 
     vi.spyOn(CanteenOrder, 'findOne').mockImplementation((q = {}) => {
       if (q.token) {
-        const sorted = [...ordersStore].sort((a, b) => b.createdAt - a.createdAt);
+        const regex = q.token?.$regex ? new RegExp(q.token.$regex) : null;
+        const matching = regex ? ordersStore.filter((o) => regex.test(o.token)) : ordersStore;
+        const sorted = [...matching].sort((a, b) => b.createdAt - a.createdAt);
         return makeQuery(sorted[0] || null);
       }
       return makeQuery(ordersStore[0] || null);
@@ -283,6 +312,9 @@ describe('Canteen Online Ordering API, Payments, Stock & Scoped Notifications', 
       if (q.status && typeof q.status === 'string') {
         rows = rows.filter((o) => o.status === q.status);
       }
+      if (q.orderType && typeof q.orderType === 'string') {
+        rows = rows.filter((o) => o.orderType === q.orderType);
+      }
       return makeQuery(rows);
     });
 
@@ -295,6 +327,20 @@ describe('Canteen Online Ordering API, Payments, Stock & Scoped Notifications', 
       ordersStore.push(doc);
       return doc;
     });
+
+    vi.spyOn(Request, 'findById').mockImplementation((id) =>
+      Promise.resolve(requestsStore.find((r) => r._id.toString() === id.toString()) || null)
+    );
+    vi.spyOn(Request, 'find').mockImplementation((q = {}) => {
+      let rows = [...requestsStore];
+      if (q.type) rows = rows.filter((r) => r.type === q.type);
+      if (q.status?.$in) rows = rows.filter((r) => q.status.$in.includes(r.status));
+      return makeQuery(rows);
+    });
+    vi.spyOn(Event, 'create').mockImplementation(async (payload) => ({
+      _id: makeId(),
+      ...payload,
+    }));
 
     vi.spyOn(Payment, 'create').mockImplementation(async (payload) => {
       const doc = wrapPaymentDoc({ _id: makeId(), ...payload });
@@ -585,5 +631,238 @@ describe('Canteen Online Ordering API, Payments, Stock & Scoped Notifications', 
         .send({ name: 'Test Coffee', price: 20, stock: 10 });
       expect(addRes.status).toBe(403);
     }
+  });
+
+  it('supports Sandbox QR payment intent + signature verify, manual counter fallback, and rejects card/UPI credentials', async () => {
+    const studentToken = generateToken(student._id, student.role);
+    const staffToken = generateToken(counterStaff._id, counterStaff.role);
+    const box = menuStore[1]; // ₹650 large order
+
+    const created = await request(app)
+      .post('/api/canteen/orders')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({
+        items: [{ menuItem: box._id, quantity: 1 }],
+        pickupTime: '01:00 PM - 01:15 PM',
+        method: 'online',
+        payNow: false,
+      });
+    const orderId = created.body.data.order._id;
+
+    // Generate Razorpay Sandbox QR for exact amount ₹650
+    const qrRes = await request(app)
+      .post(`/api/canteen/orders/${orderId}/qr-intent`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ provider: 'razorpay' });
+
+    expect(qrRes.status).toBe(200);
+    expect(qrRes.body.data.qrIntent.provider).toBe('razorpay');
+    expect(qrRes.body.data.qrIntent.amount).toBe(650);
+    expect(qrRes.body.data.qrIntent.qrDataUrl).toMatch(/^data:image\/png;base64,/);
+    expect(qrRes.body.data.qrIntent.qrPayload).toContain('am=650.00');
+
+    // Never accept or store card / UPI credentials
+    const leakCardTry = await request(app)
+      .post(`/api/canteen/orders/${orderId}/qr-confirm`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ cardNumber: '4111111111111111', cvv: '123' });
+    expect(leakCardTry.status).toBe(400);
+
+    const leakUpiHandle = await request(app)
+      .post(`/api/canteen/orders/${orderId}/qr-confirm`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({ manualFallback: true, transactionId: 'student@okicici' });
+    expect(leakUpiHandle.status).toBe(400);
+
+    // Student cannot invoke manual counter confirmation fallback
+    const custManualTry = await request(app)
+      .post(`/api/canteen/orders/${orderId}/qr-confirm`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ manualFallback: true, transactionId: 'UTR999888' });
+    expect(custManualTry.status).toBe(403);
+
+    // Sandbox QR signature confirmation transitions Payment -> Paid & unlocks kitchen Preparing
+    const sig = qrRes.body.data.qrIntent.sandboxSignature;
+    const confirmRes = await request(app)
+      .post(`/api/canteen/orders/${orderId}/qr-confirm`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ signature: sig });
+    expect(confirmRes.status).toBe(200);
+    expect(confirmRes.body.data.payment.status).toBe('Paid');
+    expect(confirmRes.body.data.payment.confirmationSource).toBe('qr_sandbox');
+
+    await request(app)
+      .patch(`/api/canteen/orders/${orderId}/status`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({ status: 'Accepted' });
+    const prepRes = await request(app)
+      .patch(`/api/canteen/orders/${orderId}/status`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({ status: 'Preparing' });
+    expect(prepRes.status).toBe(200);
+
+    // Separate Cashfree/Manual Counter Txn-ID fallback test
+    const order2Res = await request(app)
+      .post('/api/canteen/orders')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({
+        items: [{ menuItem: box._id, quantity: 1 }],
+        pickupTime: '03:30 PM - 03:45 PM',
+        method: 'online',
+        payNow: false,
+      });
+    const order2Id = order2Res.body.data.order._id;
+    const manualRes = await request(app)
+      .post(`/api/canteen/orders/${order2Id}/qr-confirm`)
+      .set('Authorization', `Bearer ${staffToken}`)
+      .send({ manualFallback: true, transactionId: 'UTR2026MANUAL01', method: 'online' });
+    expect(manualRes.status).toBe(200);
+    expect(manualRes.body.data.payment.status).toBe('Paid');
+    expect(manualRes.body.data.payment.confirmationSource).toBe('manual_counter');
+    expect(manualRes.body.data.payment.transactionId).toBe('UTR2026MANUAL01');
+  });
+
+  it('auto-raises bulk event catering on approved tech fest requests and allows event organizer / Canteen Manager bulk orders', async () => {
+    const coordinatorToken = generateToken(facultyCoord._id, facultyCoord.role);
+    const outsiderToken = generateToken(otherStudent._id, otherStudent.role);
+    const box = menuStore[1]; // ₹650
+
+    const approvedTechFest = {
+      _id: makeId(),
+      requestId: 'REQ-2026-TF01',
+      type: 'student_event',
+      title: 'Annual Tech Fest 2026',
+      requester: student._id,
+      department: 'ISE',
+      status: 'approved',
+      details: {
+        facultyCoordinatorId: facultyCoord._id,
+        venue: 'Main Auditorium',
+        eventDate: '2026-12-20',
+        startTime: '09:30',
+        endTime: '17:00',
+        capacity: 250,
+        requiresCatering: true,
+        cateringItems: [{ menuItem: box._id, quantity: 2 }],
+        cateringPickupTime: '12:30 PM Lunch Hall',
+      },
+      save: vi.fn().mockResolvedValue(true),
+    };
+    const draftEvent = {
+      _id: makeId(),
+      requestId: 'REQ-2026-DRAFT',
+      type: 'student_event',
+      title: 'Unapproved Draft Meetup',
+      requester: student._id,
+      status: 'in_review',
+      details: {},
+    };
+    requestsStore.push(approvedTechFest, draftEvent);
+
+    // 1. Auto post-approval catering hook routes order directly to Canteen Manager
+    const execResult = await executePostStepSideEffects({
+      requestDoc: approvedTechFest,
+      step: { approverRole: 'principal' },
+      isFinalApproval: true,
+      actor: facultyCoord,
+    });
+    expect(execResult.cateringToken).toBe('EVT-001');
+    expect(execResult.cateringOrderId).toBeTruthy();
+
+    const autoOrder = ordersStore.find((o) => o.token === 'EVT-001');
+    expect(autoOrder.orderType).toBe('event_catering');
+    expect(autoOrder.linkedRequest.toString()).toBe(approvedTechFest._id);
+    expect(autoOrder.routedTo.toString()).toBe(canteenManager._id);
+    expect(autoOrder.total).toBe(1300);
+
+    // 2. Unapproved event cannot raise catering order; unrelated student cannot attach order to event
+    const unapprovedRes = await request(app)
+      .post('/api/canteen/catering/orders')
+      .set('Authorization', `Bearer ${coordinatorToken}`)
+      .send({ linkedRequestId: draftEvent._id, items: [{ menuItem: box._id, quantity: 1 }] });
+    expect(unapprovedRes.status).toBe(400);
+
+    const outsiderRes = await request(app)
+      .post('/api/canteen/catering/orders')
+      .set('Authorization', `Bearer ${outsiderToken}`)
+      .send({ linkedRequestId: approvedTechFest._id, items: [{ menuItem: box._id, quantity: 1 }] });
+    expect(outsiderRes.status).toBe(403);
+
+    // 3. Event coordinator raises supplemental bulk order linked to Tech Fest
+    const bulkRes = await request(app)
+      .post('/api/canteen/catering/orders')
+      .set('Authorization', `Bearer ${coordinatorToken}`)
+      .send({
+        linkedRequestId: approvedTechFest._id,
+        items: [{ menuItem: box._id, quantity: 1 }],
+        pickupTime: '04:00 PM Snacks',
+        method: 'online',
+      });
+    expect(bulkRes.status).toBe(201);
+    expect(bulkRes.body.data.order.token).toBe('EVT-002');
+    expect(bulkRes.body.data.order.routedTo.toString()).toBe(canteenManager._id);
+  });
+
+  it('provides daily cash vs online sales split exclusively to Canteen Manager and Administrative Officer', async () => {
+    const studentToken = generateToken(student._id, student.role);
+    const counterToken = generateToken(counterStaff._id, counterStaff.role);
+    const managerToken = generateToken(canteenManager._id, canteenManager.role);
+    const officerToken = generateToken(adminOfficer._id, adminOfficer.role);
+    const adminToken = generateToken(admin._id, admin.role);
+
+    const dosa = menuStore[0]; // ₹55
+    const box = menuStore[1];  // ₹650
+
+    // Place & pay 1 cash order (₹55) and 1 online order (₹650) today
+    const cashOrder = await request(app)
+      .post('/api/canteen/orders')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({
+        items: [{ menuItem: dosa._id, quantity: 1 }],
+        pickupTime: 'ASAP',
+        method: 'cash',
+      });
+    await request(app)
+      .post(`/api/canteen/orders/${cashOrder.body.data.order._id}/pay`)
+      .set('Authorization', `Bearer ${counterToken}`)
+      .send({ method: 'cash' });
+
+    await request(app)
+      .post('/api/canteen/orders')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({
+        items: [{ menuItem: box._id, quantity: 1 }],
+        pickupTime: '01:00 PM',
+        method: 'online',
+        payNow: true,
+      });
+
+    // Denied for student, counter staff, and system admin
+    for (const deniedToken of [studentToken, counterToken, adminToken]) {
+      const deniedRes = await request(app)
+        .get('/api/canteen/reports/daily-sales')
+        .set('Authorization', `Bearer ${deniedToken}`);
+      expect(deniedRes.status).toBe(403);
+    }
+
+    // Permitted for Canteen Manager & Administrative Officer
+    const today = new Date().toISOString().slice(0, 10);
+    const mgrReport = await request(app)
+      .get(`/api/canteen/reports/daily-sales?date=${today}`)
+      .set('Authorization', `Bearer ${managerToken}`);
+    expect(mgrReport.status).toBe(200);
+    expect(mgrReport.body.data.cash.paidCount).toBe(1);
+    expect(mgrReport.body.data.cash.netSales).toBe(55);
+    expect(mgrReport.body.data.online.paidCount).toBe(1);
+    expect(mgrReport.body.data.online.netSales).toBe(650);
+    expect(mgrReport.body.data.totals.netRevenue).toBe(705);
+    expect(mgrReport.body.data.totals.cashSharePercent).toBe(8);
+    expect(mgrReport.body.data.totals.onlineSharePercent).toBe(92);
+
+    const officerReport = await request(app)
+      .get(`/api/canteen/reports/daily-sales?date=${today}`)
+      .set('Authorization', `Bearer ${officerToken}`);
+    expect(officerReport.status).toBe(200);
+    expect(officerReport.body.data.totals.netRevenue).toBe(705);
   });
 });
