@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import Visitor from '../models/Visitor.js';
 import User from '../models/User.js';
 import Request from '../models/Request.js';
@@ -40,6 +41,25 @@ export const registerVisitor = async (req, res, next) => {
       finalPurpose = purpose || `Event Guest (${eventReq.requestId}): ${eventReq.title}`;
     }
 
+    let resolvedHostId = personToMeet;
+    if (!mongoose.Types.ObjectId.isValid(resolvedHostId)) {
+      const roleHint = String(personToMeet || '')
+        .replace(/^fallback[-_]/i, '')
+        .trim()
+        .toLowerCase();
+      const matchedHost = await User.findOne({
+        isActive: true,
+        role: roleHint && roleHint !== 'student' ? roleHint : { $in: ['principal', 'hod', 'faculty', 'office'] },
+      }).select('_id');
+      if (!matchedHost) {
+        return res.status(400).json({
+          success: false,
+          message: 'Selected host was not found. Please pick a staff member from the list.',
+        });
+      }
+      resolvedHostId = matchedHost._id;
+    }
+
     const passCode = generateVisitorPassCode();
     const isPreRegistered = req.user.role !== 'security';
 
@@ -48,7 +68,7 @@ export const registerVisitor = async (req, res, next) => {
       phone,
       email: email || '',
       purpose: finalPurpose,
-      personToMeet,
+      personToMeet: resolvedHostId,
       idProofType: idProofType || 'National ID',
       idProofNumber: idProofNumber || 'TEMP-ID',
       passCode,
@@ -65,12 +85,12 @@ export const registerVisitor = async (req, res, next) => {
     await logAudit(req, 'REGISTER_VISITOR', 'Visitor', visitor._id, {
       passCode,
       name,
-      personToMeet,
+      personToMeet: resolvedHostId,
     });
 
     // Notify host if registered by security
     if (req.user.role === 'security') {
-      await notify(personToMeet, {
+      await notify(resolvedHostId, {
         title: 'Visitor Registered to Meet You',
         message: `${name} has registered at security gate to meet you for: '${purpose}'. Pass: ${passCode}`,
         type: 'visitor',

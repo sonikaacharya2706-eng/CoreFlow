@@ -31,7 +31,10 @@ import { initSlaCron } from './services/slaCron.js';
 import eventRoutes from './routes/eventRoutes.js';
 import { initEventReminderCron } from './services/eventReminderCron.js';
 import { ensureDefaultMenuSeeded } from './services/canteenOrderService.js';
-import { ensureDemoAccountsSeeded } from './services/demoBootstrapService.js';
+import {
+  ensureDemoAccountsSeeded,
+  ensureInstitutionalDemoEnvironment,
+} from './services/demoBootstrapService.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import fileRoutes from './routes/fileRoutes.js';
 import requestRoutes from './routes/requestRoutes.js';
@@ -253,6 +256,7 @@ if (process.env.NODE_ENV !== 'test') {
   await connectDB();
   await ensureDefaultMenuSeeded();
   await ensureDemoAccountsSeeded();
+  await ensureInstitutionalDemoEnvironment();
   initSlaCron();
   initEventReminderCron();
 

@@ -54,6 +54,22 @@ export const CAMPUS_DEPARTMENTS = [
 
 export const CAMPUS_SECTIONS = ['A', 'B', 'C', 'D'];
 
+export const FALLBACK_STAFF_DIRECTORY = [
+  { _id: 'fallback-principal', name: 'Dr. Evelyn Shaw', role: 'principal', designation: 'Principal', department: 'Administration', sector: 'administration' },
+  { _id: 'fallback-registrar', name: 'Dr. Meenakshi Rao', role: 'office', designation: 'Registrar', department: 'Campus Office', sector: 'office' },
+  { _id: 'fallback-hod', name: 'Dr. Kiran Hegde', role: 'hod', designation: 'Head of Department', department: 'ISE', sector: 'education' },
+  { _id: 'fallback-dean', name: 'Dr. Vikramaditya Rao', role: 'dean', designation: 'Dean', department: 'Academics', sector: 'education' },
+  { _id: 'fallback-tpo', name: 'Prof. Rajiv Menon', role: 'hod', designation: 'TPO', department: 'Placement', sector: 'placement' },
+  { _id: 'fallback-warden', name: 'Dr. Arvind Shetty', role: 'hod', designation: 'Chief Warden', department: 'Hostel', sector: 'hostel' },
+  { _id: 'fallback-librarian', name: 'Dr. Padma Iyengar', role: 'hod', designation: 'Chief Librarian', department: 'Library', sector: 'library' },
+  { _id: 'fallback-canteen', name: 'Vikramjit Singh', role: 'hod', designation: 'Canteen Manager', department: 'Canteen', sector: 'canteen' },
+  { _id: 'fallback-maint', name: 'Sandeep Kulkarni', role: 'maintenance', designation: 'Maintenance Manager', department: 'Maintenance', sector: 'maintenance' },
+  { _id: 'fallback-security', name: 'Capt. Arjun Verma', role: 'security', designation: 'Security Officer', department: 'Security', sector: 'security' },
+  { _id: 'fallback-ca', name: 'Prof. Marcus Cole', role: 'faculty', designation: 'CA', department: 'ISE', sector: 'education' },
+  { _id: 'fallback-tg', name: 'Prof. Hannah Sterling', role: 'faculty', designation: 'TG', department: 'ISE', sector: 'education' },
+  { _id: 'fallback-faculty', name: 'Dr. Jordan Mercer', role: 'faculty', designation: 'Assistant Professor', department: 'ISE', sector: 'education' },
+];
+
 export const MENTOR_DESIGNATIONS = ['CA', 'Class Advisor', 'TG', 'Teacher Guardian', 'Tutor Guardian'];
 
 export const DEPARTMENT_HEAD_DESIGNATIONS = [

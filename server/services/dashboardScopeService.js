@@ -139,8 +139,17 @@ const getPendingStepsForUser = async (user) => {
     }));
 };
 
-const getOwnSubmittedRequests = async (userId) => {
+const getOwnSubmittedRequests = async (userId, user = null) => {
   if (!hasLiveDbOrMock(Request.find)) return [];
+  const demoPersonas = user ? await resolveDemoPersonaUsers(user) : [];
+  if (demoPersonas.length > 0) {
+    return Request.find({
+      requester: { $in: [userId, ...demoPersonas.map((p) => p._id).filter(Boolean)] },
+      isSensitive: { $ne: true },
+    })
+      .sort({ createdAt: -1 })
+      .limit(8);
+  }
   return Request.find({ requester: userId })
     .sort({ createdAt: -1 })
     .limit(8);
@@ -232,7 +241,7 @@ export const buildRoleScopedDashboard = async (user) => {
 
   let needsMyAction = [...pendingApprovals];
   const myWork = {
-    myRequests: role === 'admin' ? [] : await getOwnSubmittedRequests(userId),
+    myRequests: role === 'admin' ? [] : await getOwnSubmittedRequests(userId, user),
     assignedItems: [],
     menteeRequests: [],
     todayClasses: [],
@@ -296,7 +305,7 @@ export const buildRoleScopedDashboard = async (user) => {
     const [schedule, myComplaints, myRegistrations] = await Promise.all([
       getClassSchedule(
         {
-          department: user.department,
+          department: user.department || 'ISE',
           ...(user.year && { year: user.year }),
         },
         todayDay,
@@ -717,10 +726,21 @@ export const buildRoleScopedDashboard = async (user) => {
         )
       : recentComplaints;
 
-    if (dashboardKey === 'pa_principal') {
+    if (dashboardKey === 'pa_principal' || dashboardKey === 'principal' || dashboardKey === 'dean') {
       myWork.assignedItems = (pendingBookingsList || []).slice(0, 5);
     } else if (isHodScope) {
       myWork.assignedItems = deptRequests;
+    } else if (['admin_officer', 'office_superintendent', 'office_clerk'].includes(dashboardKey)) {
+      const officeRequests = hasLiveDbOrMock(Request.find)
+        ? await Request.find({
+            $or: [{ sector: 'office' }, { type: { $in: ['certificate_request', 'purchase'] } }],
+            isSensitive: { $ne: true },
+          })
+            .populate('requester', 'name department')
+            .sort({ createdAt: -1 })
+            .limit(8)
+        : [];
+      myWork.assignedItems = officeRequests || [];
     }
 
     summary = [

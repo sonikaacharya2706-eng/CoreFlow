@@ -245,23 +245,105 @@ const RoleScopedDashboard = ({ user, dashboard = {} }) => {
                   Assigned Queue &amp; Tasks
                 </p>
                 <div className="space-y-1.5">
-                  {myWork.assignedItems.slice(0, 4).map((item, idx) => (
-                    <div
-                      key={item._id || item.ticketId || item.requestId || `assigned-${idx}`}
-                      className="flex items-center justify-between text-xs p-2 rounded border border-slate-200 dark:border-slate-700"
+                  {myWork.assignedItems.slice(0, 5).map((item, idx) => {
+                    const targetLink =
+                      item.link ||
+                      (item.ticketId && item._id
+                        ? `/m4/complaints/${item._id}`
+                        : item.requestId && item._id
+                          ? `/requests/${item._id}`
+                          : item.passCode
+                            ? '/m3/visitors/on-campus'
+                            : item.token
+                              ? '/canteen/manage'
+                              : item.classroom
+                                ? '/m1/bookings'
+                                : null);
+
+                    const rowContent = (
+                      <>
+                        <span className="truncate font-medium text-slate-800 dark:text-slate-200">
+                          {item.requestId || item.ticketId || item.token || item.passCode ? (
+                            <span className="font-mono text-brand-600 mr-1">
+                              {item.requestId || item.ticketId || item.token || item.passCode}
+                            </span>
+                          ) : null}
+                          {item.title ||
+                            item.description ||
+                            item.name ||
+                            item.purpose ||
+                            (item.classroom?.roomNo ? `Room ${item.classroom.roomNo}` : 'Assigned Item')}
+                        </span>
+                        <span className="text-[11px] capitalize px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0 ml-2">
+                          {(item.status || 'active').replace('_', ' ')}
+                        </span>
+                      </>
+                    );
+
+                    return targetLink ? (
+                      <Link
+                        key={item._id || item.ticketId || item.requestId || `assigned-${idx}`}
+                        to={targetLink}
+                        className="flex items-center justify-between text-xs p-2 rounded border border-slate-200 dark:border-slate-700 hover:border-brand-400"
+                      >
+                        {rowContent}
+                      </Link>
+                    ) : (
+                      <div
+                        key={item._id || item.ticketId || item.requestId || `assigned-${idx}`}
+                        className="flex items-center justify-between text-xs p-2 rounded border border-slate-200 dark:border-slate-700"
+                      >
+                        {rowContent}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Organized Events (Faculty / CA / TG / Placement Coord) */}
+            {Array.isArray(myWork.myEvents) && myWork.myEvents.length > 0 && (
+              <div>
+                <p className="text-[11px] font-semibold text-slate-400 uppercase mb-1.5">
+                  Organized Events
+                </p>
+                <div className="space-y-1.5">
+                  {myWork.myEvents.slice(0, 3).map((ev) => (
+                    <Link
+                      key={ev._id}
+                      to={`/m5/events/${ev._id}`}
+                      className="flex items-center justify-between text-xs p-2 rounded border border-slate-200 dark:border-slate-700 hover:border-brand-400"
                     >
                       <span className="truncate font-medium text-slate-800 dark:text-slate-200">
-                        {item.requestId || item.ticketId ? (
-                          <span className="font-mono text-brand-600 mr-1">
-                            {item.requestId || item.ticketId}
-                          </span>
-                        ) : null}
-                        {item.title || item.description || item.name || item.purpose || 'Assigned Item'}
+                        {ev.title}
                       </span>
-                      <span className="text-[11px] capitalize px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0 ml-2">
-                        {(item.status || 'active').replace('_', ' ')}
+                      <span className="text-[11px] text-slate-500 shrink-0 ml-2">{ev.venue}</span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Student Event RSVPs */}
+            {Array.isArray(myWork.myRegistrations) && myWork.myRegistrations.length > 0 && (
+              <div>
+                <p className="text-[11px] font-semibold text-slate-400 uppercase mb-1.5">
+                  My Event RSVPs
+                </p>
+                <div className="space-y-1.5">
+                  {myWork.myRegistrations.slice(0, 3).map((reg) => (
+                    <Link
+                      key={reg._id}
+                      to={`/m5/events/${reg.event?._id || ''}`}
+                      className="flex items-center justify-between text-xs p-2 rounded border border-slate-200 dark:border-slate-700 hover:border-brand-400"
+                    >
+                      <span className="truncate font-medium text-slate-800 dark:text-slate-200">
+                        {reg.event?.title || 'Registered Event'}
                       </span>
-                    </div>
+                      <span className="text-[11px] capitalize text-emerald-600 shrink-0 ml-2">
+                        {reg.status}
+                      </span>
+                    </Link>
                   ))}
                 </div>
               </div>

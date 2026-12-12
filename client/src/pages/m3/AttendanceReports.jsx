@@ -7,6 +7,7 @@ import LoadingSpinner from '../../components/common/LoadingSpinner';
 import EmptyState from '../../components/common/EmptyState';
 import { BarChart3, Download, FileSpreadsheet, FileText, Filter } from 'lucide-react';
 import { format } from 'date-fns';
+import { CAMPUS_DEPARTMENTS } from '../../app/permissions';
 
 const AttendanceReports = () => {
   const [records, setRecords] = useState([]);
@@ -111,13 +112,18 @@ const AttendanceReports = () => {
             <label className="block text-[11px] font-semibold uppercase text-slate-500 mb-1">
               Department
             </label>
-            <input
-              type="text"
+            <select
               value={department}
               onChange={(e) => setDepartment(e.target.value)}
-              placeholder="e.g. ISE"
               className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
-            />
+            >
+              <option value="">All Departments</option>
+              {CAMPUS_DEPARTMENTS.map((dept) => (
+                <option key={dept} value={dept}>
+                  {dept}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>

@@ -25,6 +25,7 @@ import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import { useAuthStore } from '../../store/authStore';
+import { FALLBACK_STAFF_DIRECTORY } from '../../app/permissions';
 
 const DEPARTMENT_OPTIONS = [
   'ISE',
@@ -203,13 +204,16 @@ const NewRequestPage = () => {
     const fetchHosts = async () => {
       try {
         const res = await api.get('/users/directory?scope=hosts');
-        const list = res.data || [];
+        const list = Array.isArray(res.data) && res.data.length > 0 ? res.data : FALLBACK_STAFF_DIRECTORY;
         setHosts(list);
         if (list.length > 0 && !personToMeetId) {
           setPersonToMeetId(list[0]._id);
         }
       } catch {
-        setHosts([]);
+        setHosts(FALLBACK_STAFF_DIRECTORY);
+        if (!personToMeetId) {
+          setPersonToMeetId(FALLBACK_STAFF_DIRECTORY[0]._id);
+        }
       }
     };
     fetchCoordinators();

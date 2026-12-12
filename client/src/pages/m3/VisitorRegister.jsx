@@ -6,6 +6,7 @@ import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
 import { Users, QrCode, Download, CheckCircle2, UserCheck } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
+import { FALLBACK_STAFF_DIRECTORY } from '../../app/permissions';
 
 const VisitorRegister = () => {
   const user = useAuthStore((state) => state.user);
@@ -31,12 +32,13 @@ const VisitorRegister = () => {
     const fetchHosts = async () => {
       try {
         const res = await api.get('/users/directory?scope=hosts');
-        setHosts(res.data || []);
-        if (res.data?.length > 0) {
-          setForm((prev) => ({ ...prev, personToMeet: prev.personToMeet || res.data[0]._id }));
-        }
+        const list = Array.isArray(res.data) && res.data.length > 0 ? res.data : FALLBACK_STAFF_DIRECTORY;
+        setHosts(list);
+        setForm((prev) => ({ ...prev, personToMeet: prev.personToMeet || list[0]._id }));
       } catch (err) {
         console.error(err);
+        setHosts(FALLBACK_STAFF_DIRECTORY);
+        setForm((prev) => ({ ...prev, personToMeet: prev.personToMeet || FALLBACK_STAFF_DIRECTORY[0]._id }));
       }
     };
     fetchHosts();
@@ -217,6 +219,7 @@ const VisitorRegister = () => {
                 <option value="Driver License">Driver's License</option>
                 <option value="Passport">Passport</option>
                 <option value="College ID">Visiting College ID</option>
+                <option value="Employee ID">Employee / Official Govt ID</option>
               </select>
             </div>
 

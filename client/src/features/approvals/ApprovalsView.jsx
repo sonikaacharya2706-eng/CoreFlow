@@ -16,6 +16,7 @@ import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import { useAuthStore } from '../../store/authStore';
+import { FALLBACK_STAFF_DIRECTORY } from '../../app/permissions';
 
 const MODE_META = {
   pending: {
@@ -82,7 +83,7 @@ const ApprovalsView = ({ mode = 'pending' }) => {
         let elig = payload.eligibleUsers || [];
         if (elig.length === 0) {
           const dirRes = await api.get('/users/directory?scope=hosts').catch(() => ({ data: [] }));
-          elig = dirRes.data || [];
+          elig = Array.isArray(dirRes.data) && dirRes.data.length > 0 ? dirRes.data : FALLBACK_STAFF_DIRECTORY;
         }
         setEligibleUsers(elig);
         if (!delegateId && elig.length > 0) {
@@ -109,7 +110,7 @@ const ApprovalsView = ({ mode = 'pending' }) => {
         let list = res.data?.eligibleUsers || [];
         if (list.length === 0) {
           const dirRes = await api.get('/users/directory?scope=hosts').catch(() => ({ data: [] }));
-          list = dirRes.data || [];
+          list = Array.isArray(dirRes.data) && dirRes.data.length > 0 ? dirRes.data : FALLBACK_STAFF_DIRECTORY;
         }
         setEligibleUsers(list);
         if (list.length > 0) setStepDelegateId(list[0]._id);
