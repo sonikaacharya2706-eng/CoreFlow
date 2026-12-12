@@ -6,10 +6,45 @@ import Payment from '../models/Payment.js';
 import User from '../models/User.js';
 import { notify } from './notificationService.js';
 import { emitToUsers } from './socket.js';
+import { DEFAULT_MENU_ITEMS } from '../workflows/defaultMenuItems.js';
 
 export const hasModelOrMock = (fn) =>
   Boolean(mongoose.connection?.readyState === 1 && mongoose.connection?.db) ||
   Boolean(fn?.mock || fn?.getMockImplementation);
+
+let menuSeedPromise = null;
+
+/**
+ * Idempotently seeds DEFAULT_MENU_ITEMS into MongoDB when MenuItem collection is empty.
+ * Safe to invoke on startup and inside GET /api/canteen/menu on Render without manual shell access.
+ */
+export const ensureDefaultMenuSeeded = async () => {
+  if (!hasModelOrMock(MenuItem.countDocuments) || !hasModelOrMock(MenuItem.insertMany)) {
+    return false;
+  }
+
+  if (menuSeedPromise) {
+    return menuSeedPromise;
+  }
+
+  menuSeedPromise = (async () => {
+    try {
+      const existingCount = await MenuItem.countDocuments({});
+      if (existingCount === 0) {
+        await MenuItem.insertMany(DEFAULT_MENU_ITEMS.map((item) => ({ ...item })));
+        return true;
+      }
+      return false;
+    } catch (err) {
+      console.error('[Canteen Menu Auto-Seed Error]:', err.message);
+      return false;
+    } finally {
+      menuSeedPromise = null;
+    }
+  })();
+
+  return menuSeedPromise;
+};
 
 export const generatePickupToken = async (prefix = 'CNT') => {
   const latest = await CanteenOrder.findOne({ token: { $regex: `^${prefix}-` } }).sort({

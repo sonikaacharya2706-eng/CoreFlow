@@ -9,6 +9,7 @@ import { logAudit } from '../middleware/audit.js';
 import {
   alertOrderParticipants,
   createCanteenOrderWithPayment,
+  ensureDefaultMenuSeeded,
   findCanteenManager,
   generatePickupToken,
   reserveMenuItemsForOrder,
@@ -43,6 +44,7 @@ export const canTransitionOrderStatus = (currentStatus, nextStatus) =>
 // @access  Private (canteen.browse)
 export const getMenu = async (req, res, next) => {
   try {
+    await ensureDefaultMenuSeeded();
     const { category, search, includeAll } = req.query;
     const showAll = includeAll === 'true' && isCanteenStaff(req.user);
 

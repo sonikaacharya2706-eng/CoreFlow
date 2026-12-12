@@ -1,10 +1,10 @@
 /**
- * Default Campus Canteen Menu Items for Seed & Demo Readiness
+ * Default Campus Canteen Menu Items for Seed & Auto-Bootstrap Readiness
  */
 export const DEFAULT_MENU_ITEMS = [
   {
-    name: 'Masala Dosa & Chutney',
-    description: 'Crispy rice crepe served with sambar and coconut chutney.',
+    name: 'Masala Dosa',
+    description: 'Crispy rice crepe served with hot sambar and fresh coconut chutney.',
     price: 55,
     category: 'breakfast',
     availability: true,
@@ -21,8 +21,8 @@ export const DEFAULT_MENU_ITEMS = [
     prepMinutes: 5,
   },
   {
-    name: 'South Indian Executive Thali',
-    description: 'Steamed rice, chapati, two curries, sambar, curd, and sweet.',
+    name: 'Campus Executive Thali',
+    description: 'Steamed rice, chapati, two seasonal curries, dal, sambar, curd, and sweet.',
     price: 110,
     category: 'meals',
     availability: true,
@@ -57,6 +57,15 @@ export const DEFAULT_MENU_ITEMS = [
     prepMinutes: 5,
   },
   {
+    name: 'Filter Coffee',
+    description: 'Authentic South Indian frothy filter coffee brewed fresh to order.',
+    price: 25,
+    category: 'beverages',
+    availability: true,
+    stock: 45,
+    prepMinutes: 4,
+  },
+  {
     name: 'Cold Coffee Shake',
     description: 'Chilled espresso blended with milk and vanilla ice cream.',
     price: 60,
@@ -64,6 +73,15 @@ export const DEFAULT_MENU_ITEMS = [
     availability: true,
     stock: 28,
     prepMinutes: 5,
+  },
+  {
+    name: 'Gulab Jamun (2 Pcs)',
+    description: 'Warm cardamom-scented khoya dumplings soaked in saffron syrup.',
+    price: 40,
+    category: 'desserts',
+    availability: true,
+    stock: 30,
+    prepMinutes: 3,
   },
   {
     name: 'Department Group Meal Box (Pack of 10)',

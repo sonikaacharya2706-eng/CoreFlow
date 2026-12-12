@@ -30,6 +30,7 @@ import complaintRoutes from './routes/complaintRoutes.js';
 import { initSlaCron } from './services/slaCron.js';
 import eventRoutes from './routes/eventRoutes.js';
 import { initEventReminderCron } from './services/eventReminderCron.js';
+import { ensureDefaultMenuSeeded } from './services/canteenOrderService.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import fileRoutes from './routes/fileRoutes.js';
 import requestRoutes from './routes/requestRoutes.js';
@@ -249,6 +250,7 @@ export { app, server };
 const PORT = process.env.PORT || 5000;
 if (process.env.NODE_ENV !== 'test') {
   await connectDB();
+  await ensureDefaultMenuSeeded();
   initSlaCron();
   initEventReminderCron();
 

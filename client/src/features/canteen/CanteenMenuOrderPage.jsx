@@ -24,12 +24,6 @@ import { useAuthStore } from '../../store/authStore';
 import { hasPermission } from '../../app/permissions';
 import MyCanteenOrdersPage from './MyCanteenOrdersPage';
 
-const DEMO_FALLBACK_MENU = [
-  { _id: 'demo-dosa', name: 'Masala Dosa', description: 'Crisp dosa with coconut chutney & sambar', price: 55, category: 'breakfast', stock: 25, availability: true, prepMinutes: 10, isDemoFixture: true },
-  { _id: 'demo-thali', name: 'Campus Executive Thali', description: 'Seasonal sabzi, dal, chapati, rice & curd', price: 110, category: 'lunch', stock: 30, availability: true, prepMinutes: 12, isDemoFixture: true },
-  { _id: 'demo-coffee', name: 'Filter Coffee', description: 'Freshly brewed hot filter coffee', price: 25, category: 'beverages', stock: 40, availability: true, prepMinutes: 5, isDemoFixture: true },
-];
-
 const CATEGORIES = ['all', 'breakfast', 'lunch', 'snacks', 'beverages', 'meals', 'desserts'];
 const PICKUP_SLOTS = [
   'ASAP (10-15 mins)',
@@ -44,7 +38,6 @@ const CanteenMenuOrderPage = ({ initialTab = 'menu' }) => {
   const user = useAuthStore((s) => s.user);
   const [activeTab, setActiveTab] = useState(initialTab);
   const [items, setItems] = useState([]);
-  const [isDemoCatalog, setIsDemoCatalog] = useState(false);
   const [activeOrdersCount, setActiveOrdersCount] = useState(0);
   const [meta, setMeta] = useState({ maxUnpaidCashOrders: 2, largeOrderPrepayThreshold: 500 });
   const [loading, setLoading] = useState(true);
@@ -68,14 +61,7 @@ const CanteenMenuOrderPage = ({ initialTab = 'menu' }) => {
         api.get('/canteen/catering/events').catch(() => ({ data: { events: [] } })),
         api.get('/canteen/orders/mine').catch(() => ({ data: [] })),
       ]);
-      const liveItems = menuRes.data || [];
-      if (liveItems.length === 0 && import.meta.env.VITE_DEMO_FALLBACK !== 'false') {
-        setItems(DEMO_FALLBACK_MENU);
-        setIsDemoCatalog(true);
-      } else {
-        setItems(liveItems);
-        setIsDemoCatalog(false);
-      }
+      setItems(menuRes.data || []);
       if (menuRes.meta) setMeta(menuRes.meta);
       setApprovedEvents(evRes.data?.events || []);
       const activeCnt = (mineRes.data || []).filter((o) =>
@@ -140,12 +126,26 @@ const CanteenMenuOrderPage = ({ initialTab = 'menu' }) => {
     });
   };
 
+  const groupedQuickItems = useMemo(() => {
+    const groups = {};
+    for (const item of filteredItems) {
+      const cat = item.category || 'other';
+      if (!groups[cat]) groups[cat] = [];
+      groups[cat].push(item);
+    }
+    return groups;
+  }, [filteredItems]);
+
+  const handleQuickDropdownAdd = (menuId) => {
+    if (!menuId) return;
+    const item = items.find((i) => i._id === menuId);
+    if (!item) return;
+    updateCartQty(item, 1);
+    toast.success(`Added ${item.name} to cart`);
+  };
+
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
-    if (isDemoCatalog) {
-      toast.error('Static demo preview catalog shown because no live menu items are seeded yet.');
-      return;
-    }
     if (cartEntries.length === 0) {
       toast.error('Please add at least one item to your cart');
       return;
@@ -250,14 +250,6 @@ const CanteenMenuOrderPage = ({ initialTab = 'menu' }) => {
         />
       ) : (
         <>
-          {isDemoCatalog && (
-            <Card className="border-amber-200 bg-amber-50/70">
-              <p className="text-xs text-amber-900">
-                <strong>Demo Preview Fallback:</strong> Live menu inventory is currently empty, so sample dishes are previewed. Run the database seed script to enable live checkout and tokens.
-              </p>
-            </Card>
-          )}
-
           {placedOrder && (
             <Card className="border-emerald-200 bg-emerald-50/70">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -279,35 +271,67 @@ const CanteenMenuOrderPage = ({ initialTab = 'menu' }) => {
             </Card>
           )}
 
-      {/* Search and Category Filters */}
+      {/* Search, Category Dropdown & Quick Menu Item Dropdown */}
       <Card>
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="relative flex-1 max-w-md">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search dosa, thali, coffee..."
-              className="w-full pl-9 pr-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
-            />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="relative">
+            <label htmlFor="canteen-search" className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
+              Search Menu
+            </label>
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                id="canteen-search"
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search dosa, thali, coffee..."
+                className="w-full pl-9 pr-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+            </div>
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
-            {CATEGORIES.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setCategory(cat)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium capitalize transition-colors ${
-                  category === cat
-                    ? 'bg-brand-600 text-white'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
+          <div>
+            <label htmlFor="canteen-category-select" className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
+              Category
+            </label>
+            <select
+              id="canteen-category-select"
+              aria-label="Category Filter"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white capitalize focus:outline-none focus:ring-2 focus:ring-brand-500"
+            >
+              {CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat === 'all' ? 'All Categories' : cat.charAt(0).toUpperCase() + cat.slice(1)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="canteen-quick-menu" className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
+              Quick Menu Add
+            </label>
+            <select
+              id="canteen-quick-menu"
+              aria-label="Quick Menu Item"
+              value=""
+              onChange={(e) => handleQuickDropdownAdd(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500"
+            >
+              <option value="">Select a menu item to add...</option>
+              {Object.entries(groupedQuickItems).map(([cat, catItems]) => (
+                <optgroup key={cat} label={cat.charAt(0).toUpperCase() + cat.slice(1)}>
+                  {catItems.map((item) => (
+                    <option key={item._id} value={item._id}>
+                      {item.name} — ₹{item.price} (~{item.prepMinutes || 10}m • {item.stock} left)
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
           </div>
         </div>
       </Card>

@@ -927,4 +927,38 @@ describe('Canteen Online Ordering API, Payments, Stock & Scoped Notifications', 
     expect(adminDash.body.data.myWork.latestCanteenOrder).toBeUndefined();
     expect(adminDash.body.data.myWork.activeCanteenOrders).toBeUndefined();
   });
+
+  it('auto-seeds default MenuItem catalog idempotently when MenuItem collection is empty', async () => {
+    const studentToken = generateToken(student._id, student.role);
+    menuStore = [];
+
+    vi.spyOn(MenuItem, 'countDocuments').mockImplementation(async () => menuStore.length);
+    vi.spyOn(MenuItem, 'insertMany').mockImplementation(async (docs) => {
+      const inserted = docs.map((d) => ({
+        _id: makeId(),
+        ...d,
+        save: vi.fn().mockResolvedValue(true),
+      }));
+      menuStore.push(...inserted);
+      return inserted;
+    });
+
+    const firstRes = await request(app)
+      .get('/api/canteen/menu')
+      .set('Authorization', `Bearer ${studentToken}`);
+    expect(firstRes.status).toBe(200);
+    const names = firstRes.body.data.map((m) => m.name);
+    expect(names).toContain('Masala Dosa');
+    expect(names).toContain('Campus Executive Thali');
+    expect(names).toContain('Filter Coffee');
+    expect(firstRes.body.data.some((m) => m.category === 'desserts')).toBe(true);
+    expect(MenuItem.insertMany).toHaveBeenCalledTimes(1);
+
+    // Subsequent GET is idempotent and does not re-insert
+    const secondRes = await request(app)
+      .get('/api/canteen/menu')
+      .set('Authorization', `Bearer ${studentToken}`);
+    expect(secondRes.status).toBe(200);
+    expect(MenuItem.insertMany).toHaveBeenCalledTimes(1);
+  });
 });
