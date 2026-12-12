@@ -10,7 +10,9 @@ import {
   User as UserIcon,
   Check,
   ChevronDown,
+  UtensilsCrossed,
 } from 'lucide-react';
+import { hasPermission } from '../app/permissions';
 import { useAuthStore } from '../store/authStore';
 import { useThemeStore } from '../store/themeStore';
 import { useNotificationStore } from '../store/notificationStore';
@@ -89,6 +91,16 @@ const Navbar = ({ onOpenSidebar }) => {
 
       {/* Right Controls */}
       <div className="flex items-center gap-2 sm:gap-3">
+        {hasPermission(user, 'canteen.browse') && (
+          <Link
+            to="/canteen/order"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-50 dark:bg-brand-950/50 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800 text-xs font-semibold hover:bg-brand-100 transition-colors"
+          >
+            <UtensilsCrossed className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Order Food</span>
+          </Link>
+        )}
+
         {/* Dark / Light Toggle */}
         <button
           onClick={toggleTheme}

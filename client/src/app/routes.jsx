@@ -159,6 +159,8 @@ const AppRoutes = () => (
       <Route path="/m5/checkin" element={guard('/m5/checkin', <EventCheckin />)} />
 
       {/* Canteen Ordering */}
+      <Route path="/canteen" element={guard('/canteen', <CanteenMenuOrderPage />)} />
+      <Route path="/canteen/order" element={guard('/canteen/order', <CanteenMenuOrderPage />)} />
       <Route path="/canteen/menu" element={guard('/canteen/menu', <CanteenMenuOrderPage />)} />
       <Route path="/canteen/my-orders" element={guard('/canteen/my-orders', <MyCanteenOrdersPage />)} />
       <Route path="/canteen/manage" element={guard('/canteen/manage', <CanteenStaffConsolePage />)} />

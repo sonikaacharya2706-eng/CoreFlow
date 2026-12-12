@@ -351,9 +351,9 @@ export const PERMISSIONS = {
   'admin.policies': { roles: ['admin'] },
   'admin.auditLogs': { roles: ['admin'] },
 
-  // Canteen Ordering (Authenticated non-admin institutional users order; Canteen staff manage)
-  'canteen.browse': { roles: REQUESTER_ROLES },
-  'canteen.order': { roles: REQUESTER_ROLES },
+  // Canteen Ordering (Universal across every authenticated role; Canteen staff manage)
+  'canteen.browse': { roles: ROLES },
+  'canteen.order': { roles: ROLES },
   'canteen.manage': { roles: [], allowCanteen: true },
   'canteen.reports': { roles: [], allowCanteenReport: true },
 };
@@ -415,6 +415,8 @@ export const ROUTE_PERMISSIONS = {
   '/admin/policies': 'admin.policies',
   '/admin/audit-logs': 'admin.auditLogs',
 
+  '/canteen': 'canteen.browse',
+  '/canteen/order': 'canteen.order',
   '/canteen/menu': 'canteen.browse',
   '/canteen/my-orders': 'canteen.order',
   '/canteen/manage': 'canteen.manage',

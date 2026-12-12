@@ -12,6 +12,7 @@ import {
   Plus,
   ShieldCheck,
   Users,
+  UtensilsCrossed,
 } from 'lucide-react';
 import Card from '../components/common/Card';
 import Button from '../components/common/Button';
@@ -48,6 +49,10 @@ const RoleScopedDashboard = ({ user, dashboard = {} }) => {
   const permittedLinks = (config.quickLinks || []).filter(
     (lnk) => !lnk.permission || hasPermission(user, lnk.permission)
   );
+  const activeFoodOrder =
+    myWork.latestCanteenOrder || (myWork.activeCanteenOrders || [])[0] || null;
+  const CANTEEN_STEPS = ['Placed', 'Accepted', 'Preparing', 'Ready', 'Collected'];
+  const activeFoodIdx = activeFoodOrder ? CANTEEN_STEPS.indexOf(activeFoodOrder.status) : -1;
 
   return (
     <div className="space-y-6">
@@ -67,6 +72,13 @@ const RoleScopedDashboard = ({ user, dashboard = {} }) => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {hasPermission(user, 'canteen.browse') && (
+            <Link to="/canteen/order">
+              <Button size="sm" variant="outline">
+                <UtensilsCrossed className="h-3.5 w-3.5 mr-1" /> Order Food
+              </Button>
+            </Link>
+          )}
           {hasPermission(user, 'requests.viewOwn') && (
             <Link to={global.myRequestsLink || '/requests/mine'}>
               <Button size="sm" variant="outline">
@@ -233,6 +245,62 @@ const RoleScopedDashboard = ({ user, dashboard = {} }) => {
                   </div>
                 ) : (
                   <p className="text-xs text-slate-400">You have not submitted any requests yet.</p>
+                )}
+              </div>
+            )}
+
+            {/* Universal Canteen Quick-Order & Active Order Tracker across EVERY role */}
+            {hasPermission(user, 'canteen.browse') && (
+              <div className="p-3 rounded-lg border border-amber-200/80 dark:border-amber-800/60 bg-amber-50/40 dark:bg-amber-950/20 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    <UtensilsCrossed className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                    <span>Campus Canteen</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Link to="/canteen/order">
+                      <Button size="sm" variant="primary">
+                        Order Food
+                      </Button>
+                    </Link>
+                    <Link to="/canteen/my-orders">
+                      <Button size="sm" variant="outline">
+                        My Orders
+                      </Button>
+                    </Link>
+                  </div>
+                </div>
+
+                {activeFoodOrder ? (
+                  <Link
+                    to="/canteen/my-orders"
+                    className="block p-2 rounded-md bg-white/90 dark:bg-slate-900/80 border border-amber-200/70 dark:border-amber-800/50 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
+                        Token: {activeFoodOrder.token}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-brand-100 text-brand-800 font-semibold text-[11px]">
+                        {activeFoodOrder.status}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-5 gap-1">
+                      {CANTEEN_STEPS.map((st, idx) => (
+                        <div key={st} className="text-center">
+                          <div
+                            className={`h-1 rounded-full ${
+                              idx <= activeFoodIdx ? 'bg-emerald-500' : 'bg-slate-200 dark:bg-slate-700'
+                            }`}
+                          />
+                          <span className="text-[10px] text-slate-500">{st}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </Link>
+                ) : (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    No active food order. Pre-order ahead of breaks with live pickup tokens.
+                  </p>
                 )}
               </div>
             )}

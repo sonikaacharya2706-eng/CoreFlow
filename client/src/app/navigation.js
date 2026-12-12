@@ -19,6 +19,20 @@ export const NAV_GROUPS = [
         permission: ROUTE_PERMISSIONS['/home'],
         matchPaths: ['/home', '/dashboard'],
       },
+      {
+        label: 'Order Food',
+        path: '/canteen/order',
+        icon: 'utensils',
+        permission: ROUTE_PERMISSIONS['/canteen/order'],
+        matchPaths: ['/canteen', '/canteen/order', '/canteen/menu'],
+      },
+      {
+        label: 'My Food Orders',
+        path: '/canteen/my-orders',
+        icon: 'clipboard',
+        permission: ROUTE_PERMISSIONS['/canteen/my-orders'],
+        matchPaths: ['/canteen/my-orders'],
+      },
     ],
   },
   {
@@ -114,20 +128,6 @@ export const NAV_GROUPS = [
         icon: 'package',
         permission: ROUTE_PERMISSIONS['/m2/board'],
         matchPaths: ['/m2/'],
-      },
-      {
-        label: 'Canteen Menu',
-        path: '/canteen/menu',
-        icon: 'utensils',
-        permission: ROUTE_PERMISSIONS['/canteen/menu'],
-        matchPaths: ['/canteen/menu'],
-      },
-      {
-        label: 'My Orders',
-        path: '/canteen/my-orders',
-        icon: 'clipboard',
-        permission: ROUTE_PERMISSIONS['/canteen/my-orders'],
-        matchPaths: ['/canteen/my-orders'],
       },
       {
         label: 'Canteen Console',

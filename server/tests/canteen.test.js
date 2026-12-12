@@ -14,6 +14,13 @@ import * as socketService from '../services/socket.js';
 import { generateToken } from '../utils/jwt.js';
 import { canTransitionOrderStatus } from '../controllers/canteenController.js';
 import { executePostStepSideEffects } from '../services/requestExecutionService.js';
+import {
+  ROLES,
+  DEMO_POST_PRESETS,
+  canAccessRoute,
+  hasPermission,
+} from '../../client/src/app/permissions.js';
+import { getVisibleNavGroups } from '../../client/src/app/navigation.js';
 
 const { hoistedAudits } = vi.hoisted(() => ({ hoistedAudits: [] }));
 
@@ -864,5 +871,60 @@ describe('Canteen Online Ordering API, Payments, Stock & Scoped Notifications', 
       .set('Authorization', `Bearer ${officerToken}`);
     expect(officerReport.status).toBe(200);
     expect(officerReport.body.data.totals.netRevenue).toBe(705);
+  });
+
+  it('grants universal customer Canteen ordering & navigation access to every authenticated role while restricting console access', async () => {
+    // Every institutional role + all 28 post presets can browse & order
+    for (const role of ROLES) {
+      const user = { role, committees: [] };
+      expect(hasPermission(user, 'canteen.browse')).toBe(true);
+      expect(hasPermission(user, 'canteen.order')).toBe(true);
+      expect(canAccessRoute(user, '/canteen')).toBe(true);
+      expect(canAccessRoute(user, '/canteen/order')).toBe(true);
+      expect(canAccessRoute(user, '/canteen/my-orders')).toBe(true);
+      const navGroups = getVisibleNavGroups(user);
+      const homeItems = navGroups.find((g) => g.id === 'home')?.items.map((i) => i.label) || [];
+      expect(homeItems).toContain('Order Food');
+      expect(homeItems).toContain('My Food Orders');
+    }
+
+    for (const preset of DEMO_POST_PRESETS) {
+      expect(canAccessRoute(preset, '/canteen/order')).toBe(true);
+      expect(canAccessRoute(preset, '/canteen/my-orders')).toBe(true);
+      const expectedManage = ['canteen_manager', 'counter_staff', 'kitchen_staff'].includes(preset.key);
+      expect(canAccessRoute(preset, '/canteen/manage')).toBe(expectedManage);
+    }
+
+    // Signed-out caller rejected with 401
+    const unauthMenu = await request(app).get('/api/canteen/menu');
+    expect(unauthMenu.status).toBe(401);
+    const unauthMine = await request(app).get('/api/canteen/orders/mine');
+    expect(unauthMine.status).toBe(401);
+
+    // Even System Admin can place/track personal Canteen orders & see dashboard tracker
+    const adminToken = generateToken(admin._id, admin.role);
+    const dosa = menuStore[0];
+    const adminOrder = await request(app)
+      .post('/api/canteen/orders')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        items: [{ menuItem: dosa._id, quantity: 1 }],
+        pickupTime: 'ASAP',
+        method: 'cash',
+      });
+    expect(adminOrder.status).toBe(201);
+
+    const adminMine = await request(app)
+      .get('/api/canteen/orders/mine')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(adminMine.status).toBe(200);
+    expect(adminMine.body.data).toHaveLength(1);
+    expect(adminMine.body.data[0].token).toBe('CNT-001');
+
+    const adminDash = await request(app)
+      .get('/api/dashboard/summary')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(adminDash.status).toBe(200);
+    expect(adminDash.body.data.myWork.latestCanteenOrder.token).toBe('CNT-001');
   });
 });

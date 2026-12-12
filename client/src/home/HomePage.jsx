@@ -24,29 +24,42 @@ const HomePage = () => {
   const [activeSessionData, setActiveSessionData] = useState(null);
   const [liveAttendees, setLiveAttendees] = useState([]);
 
-  useEffect(() => {
-    const fetchDashboard = async () => {
-      try {
-        const [dashRes, activeRes] = await Promise.all([
-          api.get('/dashboard/summary'),
-          user?.role === 'faculty'
-            ? api.get('/attendance/sessions/active').catch(() => ({ data: null }))
-            : Promise.resolve({ data: null }),
-        ]);
+  const fetchDashboard = async () => {
+    try {
+      const [dashRes, activeRes] = await Promise.all([
+        api.get('/dashboard/summary'),
+        user?.role === 'faculty'
+          ? api.get('/attendance/sessions/active').catch(() => ({ data: null }))
+          : Promise.resolve({ data: null }),
+      ]);
 
-        setData(dashRes.data);
-        if (activeRes?.data?.session) {
-          setActiveSessionData(activeRes.data.session);
-          setLiveAttendees(activeRes.data.records || []);
-        }
-      } catch (err) {
-        toast.error(err.message || 'Failed to load home summary');
-      } finally {
-        setLoading(false);
+      setData(dashRes.data);
+      if (activeRes?.data?.session) {
+        setActiveSessionData(activeRes.data.session);
+        setLiveAttendees(activeRes.data.records || []);
       }
-    };
+    } catch (err) {
+      toast.error(err.message || 'Failed to load home summary');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
     fetchDashboard();
   }, [user?.role, user?.designation, user?.department]);
+
+  useEffect(() => {
+    if (!socket) return undefined;
+    const handleCanteenUpdate = () => {
+      api
+        .get('/dashboard/summary')
+        .then((dashRes) => setData(dashRes.data))
+        .catch(() => {});
+    };
+    socket.on('canteen:order-updated', handleCanteenUpdate);
+    return () => socket.off('canteen:order-updated', handleCanteenUpdate);
+  }, [socket]);
 
   useEffect(() => {
     if (!socket || user?.role !== 'faculty') return;
