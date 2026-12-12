@@ -12,6 +12,8 @@ import {
   cancelOrder,
   refundOrderPayment,
   submitOrderFeedback,
+  createCheckoutQrIntent,
+  confirmCheckoutQrPayment,
   createOrderQrIntent,
   confirmOrderQrPayment,
   getApprovedCateringEvents,
@@ -69,6 +71,9 @@ router.patch(
   ],
   updateOrderStatus
 );
+
+router.post('/checkout/qr-intent', authorizePermission('canteen.order'), createCheckoutQrIntent);
+router.post('/checkout/qr-confirm', authorizePermission('canteen.order'), confirmCheckoutQrPayment);
 
 router.post('/orders/:id/pay', authorizePermission('canteen.order', 'canteen.manage'), markOrderPaid);
 router.post('/orders/:id/qr-intent', authorizePermission('canteen.order', 'canteen.manage'), createOrderQrIntent);

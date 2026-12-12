@@ -37,7 +37,7 @@ export const getPaymentProviderConfig = () => {
     provider,
     mode,
     merchantUpiVpa: process.env.CANTEEN_SANDBOX_UPI_VPA || 'canteen.sandbox@razorpay',
-    merchantName: process.env.CANTEEN_SANDBOX_MERCHANT_NAME || 'Campus Canteen',
+    merchantName: process.env.CANTEEN_SANDBOX_MERCHANT_NAME || 'Can Cafe',
     sandboxSecret:
       process.env.CANTEEN_SANDBOX_SECRET ||
       process.env.RAZORPAY_KEY_SECRET ||
@@ -168,33 +168,41 @@ const createRemoteSandboxIntent = async ({ provider, order, amountPaise, config 
 };
 
 /**
- * Generates an order-specific QR/payment intent for the exact order amount.
+ * Generates an order-specific or pre-order checkout QR/payment intent for the exact amount branded as Can Cafe.
  */
-export const createQrPaymentIntent = async ({ order, requestedProvider }) => {
+export const createQrPaymentIntent = async ({
+  order = null,
+  amount = null,
+  referenceTag = 'CART',
+  requestedProvider,
+}) => {
   const config = getPaymentProviderConfig();
   const chosenProvider = SUPPORTED_QR_PROVIDERS.includes(String(requestedProvider || '').toLowerCase())
     ? String(requestedProvider).toLowerCase()
     : config.provider;
 
-  const exactAmount = Number(order.total || 0);
+  const exactAmount = Number(order?.total ?? amount ?? 0);
   if (!(exactAmount > 0)) {
     const err = new Error('Order amount must be greater than zero for QR payment.');
     err.statusCode = 400;
     throw err;
   }
 
+  const labelToken = order?.token || referenceTag || 'CART';
   const amountPaise = Math.round(exactAmount * 100);
-  const remoteResult = await createRemoteSandboxIntent({
-    provider: chosenProvider,
-    order,
-    amountPaise,
-    config,
-  }).catch(() => null);
+  const remoteResult = order
+    ? await createRemoteSandboxIntent({
+        provider: chosenProvider,
+        order,
+        amountPaise,
+        config,
+      }).catch(() => null)
+    : null;
 
   const prefix = chosenProvider === 'cashfree' ? 'cf_qr' : 'qr_rzp';
   const providerOrderId =
     remoteResult?.providerOrderId ||
-    `${prefix}_${order.token.replace(/[^A-Z0-9]/gi, '')}_${crypto.randomBytes(4).toString('hex')}`;
+    `${prefix}_${String(labelToken).replace(/[^A-Z0-9]/gi, '')}_${crypto.randomBytes(4).toString('hex')}`;
 
   const qrPayload =
     remoteResult?.qrPayload ||
@@ -202,7 +210,7 @@ export const createQrPaymentIntent = async ({ order, requestedProvider }) => {
       config.merchantName
     )}&am=${exactAmount.toFixed(2)}&cu=INR&tr=${encodeURIComponent(
       providerOrderId
-    )}&tn=${encodeURIComponent(`Order ${order.token}`)}`;
+    )}&tn=${encodeURIComponent(`${config.merchantName} ${labelToken}`)}`;
 
   const qrDataUrl =
     remoteResult?.qrDataUrl ||
@@ -217,6 +225,7 @@ export const createQrPaymentIntent = async ({ order, requestedProvider }) => {
   });
 
   return {
+    merchantName: config.merchantName,
     provider: chosenProvider,
     mode: config.mode,
     providerOrderId,
@@ -226,6 +235,71 @@ export const createQrPaymentIntent = async ({ order, requestedProvider }) => {
     qrDataUrl,
     expiresAt,
     ...(config.mode === 'sandbox' ? { sandboxSignature: intentSignature } : {}),
+  };
+};
+
+/**
+ * Verifies a pre-placement sandbox checkout QR confirmation cleanly using HMAC-SHA256.
+ */
+export const verifyCheckoutQrConfirmation = ({
+  provider,
+  providerOrderId,
+  amount,
+  signature = '',
+  providerPaymentId = '',
+}) => {
+  const config = getPaymentProviderConfig();
+  const chosenProvider = SUPPORTED_QR_PROVIDERS.includes(String(provider || '').toLowerCase())
+    ? String(provider).toLowerCase()
+    : config.provider;
+
+  if (!providerOrderId) {
+    const err = new Error('providerOrderId is required to confirm sandbox QR payment.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const exactAmount = Number(amount || 0);
+  if (!(exactAmount > 0)) {
+    const err = new Error('Invalid checkout payment amount.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (signature) {
+    const expectedSig = signSandboxIntent({
+      providerOrderId,
+      amount: exactAmount,
+      provider: chosenProvider,
+      secret: config.sandboxSecret,
+    });
+    const isValidSig =
+      signature.length === expectedSig.length &&
+      crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expectedSig));
+    if (!isValidSig) {
+      const err = new Error('Invalid sandbox QR payment signature.');
+      err.statusCode = 400;
+      throw err;
+    }
+  } else if (config.mode !== 'sandbox') {
+    const err = new Error('Sandbox signature required.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const settledPaymentId =
+    String(providerPaymentId || '').trim() ||
+    `${chosenProvider === 'cashfree' ? 'cfpay' : 'pay'}_${crypto.randomBytes(5).toString('hex')}`;
+
+  return {
+    verified: true,
+    merchantName: config.merchantName,
+    method: 'online',
+    provider: chosenProvider,
+    providerOrderId,
+    providerPaymentId: settledPaymentId,
+    transactionId: settledPaymentId,
+    confirmationSource: 'qr_sandbox',
   };
 };
 

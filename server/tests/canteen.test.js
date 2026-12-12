@@ -961,4 +961,66 @@ describe('Canteen Online Ordering API, Payments, Stock & Scoped Notifications', 
     expect(secondRes.status).toBe(200);
     expect(MenuItem.insertMany).toHaveBeenCalledTimes(1);
   });
+
+  it('generates genuine Can Cafe Sandbox QR during cart checkout and stores only safe transaction metadata on placement', async () => {
+    const studentToken = generateToken(student._id, student.role);
+    const dosa = menuStore[0]; // ₹55, stock: 2
+
+    // 1. Pre-placement checkout QR intent branded as "Can Cafe"
+    const checkoutQrRes = await request(app)
+      .post('/api/canteen/checkout/qr-intent')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({
+        items: [{ menuItem: dosa._id, quantity: 2 }],
+        provider: 'razorpay',
+      });
+    expect(checkoutQrRes.status).toBe(200);
+    expect(checkoutQrRes.body.data.merchantName).toBe('Can Cafe');
+    expect(checkoutQrRes.body.data.amount).toBe(110);
+    expect(checkoutQrRes.body.data.qrDataUrl).toMatch(/^data:image\/png;base64,/);
+    expect(checkoutQrRes.body.data.qrPayload).toContain('pn=Can%20Cafe');
+    expect(checkoutQrRes.body.data.qrPayload).toContain('am=110.00');
+
+    // 2. Confirm Sandbox QR payment before placing order
+    const confirmCheckoutRes = await request(app)
+      .post('/api/canteen/checkout/qr-confirm')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({
+        provider: checkoutQrRes.body.data.provider,
+        providerOrderId: checkoutQrRes.body.data.providerOrderId,
+        amount: checkoutQrRes.body.data.amount,
+        signature: checkoutQrRes.body.data.sandboxSignature,
+      });
+    expect(confirmCheckoutRes.status).toBe(200);
+    expect(confirmCheckoutRes.body.data.verified).toBe(true);
+    expect(confirmCheckoutRes.body.data.confirmationSource).toBe('qr_sandbox');
+
+    // 3. Place Order after confirming QR -> Paid via Sandbox QR, no qrPayload/UPI stored in Payment
+    const placeRes = await request(app)
+      .post('/api/canteen/orders')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({
+        items: [{ menuItem: dosa._id, quantity: 2 }],
+        pickupTime: '12:30 PM - 12:45 PM',
+        method: 'online',
+        payNow: true,
+        transactionId: confirmCheckoutRes.body.data.transactionId,
+        provider: confirmCheckoutRes.body.data.provider,
+        providerOrderId: confirmCheckoutRes.body.data.providerOrderId,
+        providerPaymentId: confirmCheckoutRes.body.data.providerPaymentId,
+        sandboxSignature: confirmCheckoutRes.body.data.sandboxSignature,
+        confirmationSource: 'qr_sandbox',
+      });
+    expect(placeRes.status).toBe(201);
+    const savedPayment = placeRes.body.data.payment;
+    expect(savedPayment.status).toBe('Paid');
+    expect(savedPayment.method).toBe('online');
+    expect(savedPayment.amount).toBe(110);
+    expect(savedPayment.transactionId).toBe(confirmCheckoutRes.body.data.transactionId);
+    expect(savedPayment.confirmationSource).toBe('qr_sandbox');
+    expect(savedPayment.qrPayload).toBeUndefined();
+    expect(savedPayment.qrDataUrl).toBeUndefined();
+    expect(insertedAudits.some((a) => a.action === 'CANTEEN_CHECKOUT_QR_CREATED')).toBe(true);
+    expect(insertedAudits.some((a) => a.action === 'CANTEEN_CHECKOUT_QR_CONFIRMED')).toBe(true);
+  });
 });

@@ -221,13 +221,17 @@ export const createCanteenOrderWithPayment = async ({
   eventTitle = '',
   routedTo = null,
   expectedHeadcount = 0,
+  provider = 'sandbox',
+  providerOrderId = '',
+  providerPaymentId = '',
+  confirmationSource = '',
 }) => {
   const prefix = orderType === 'event_catering' ? 'EVT' : 'CNT';
   const token = await generatePickupToken(prefix);
   const isPaidImmediate = method === 'online' && Boolean(payNow);
   const initialPayStatus = isPaidImmediate ? 'Paid' : 'Pending';
   const txnId = isPaidImmediate
-    ? transactionId || `ONL-${crypto.randomBytes(4).toString('hex').toUpperCase()}`
+    ? transactionId || providerPaymentId || `ONL-${crypto.randomBytes(4).toString('hex').toUpperCase()}`
     : '';
 
   const order = await CanteenOrder.create({
@@ -259,6 +263,7 @@ export const createCanteenOrderWithPayment = async ({
     ],
   });
 
+  // Never store raw card or UPI credentials/URIs in DB — only sandbox transactionId, method, amount, status & safe refs
   const payment = await Payment.create({
     order: order._id,
     user: customerId,
@@ -268,9 +273,11 @@ export const createCanteenOrderWithPayment = async ({
     transactionId: txnId,
     confirmedBy: isPaidImmediate ? actorId || customerId : null,
     paidAt: isPaidImmediate ? new Date() : null,
-    provider: 'sandbox',
+    provider: provider || 'sandbox',
     mode: process.env.CANTEEN_PAYMENT_MODE === 'live' ? 'live' : 'sandbox',
-    confirmationSource: isPaidImmediate ? 'direct' : '',
+    providerOrderId: providerOrderId || '',
+    providerPaymentId: isPaidImmediate ? providerPaymentId || txnId : '',
+    confirmationSource: isPaidImmediate ? confirmationSource || 'direct' : '',
   });
 
   return { order, payment };

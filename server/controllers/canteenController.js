@@ -17,6 +17,7 @@ import {
 import {
   assertNoSensitivePaymentCredentials,
   createQrPaymentIntent,
+  verifyCheckoutQrConfirmation,
   verifySandboxPayment,
 } from '../services/paymentProviderAdapter.js';
 
@@ -166,6 +167,11 @@ export const placeOrder = async (req, res, next) => {
       payNow = false,
       notes = '',
       transactionId = '',
+      provider = 'sandbox',
+      providerOrderId = '',
+      providerPaymentId = '',
+      sandboxSignature = '',
+      confirmationSource = '',
     } = req.body;
 
     if (!Array.isArray(items) || items.length === 0) {
@@ -199,6 +205,17 @@ export const placeOrder = async (req, res, next) => {
     // 2. Validate MenuItems availability & stock cleanly before decrementing
     const { resolvedItems, total } = await reserveMenuItemsForOrder(items);
 
+    let verifiedQrMeta = null;
+    if (method === 'online' && Boolean(payNow) && providerOrderId) {
+      verifiedQrMeta = verifyCheckoutQrConfirmation({
+        provider,
+        providerOrderId,
+        amount: total,
+        signature: sandboxSignature,
+        providerPaymentId: providerPaymentId || transactionId,
+      });
+    }
+
     const { order, payment } = await createCanteenOrderWithPayment({
       customerId: req.user._id,
       actorId: req.user._id,
@@ -208,7 +225,12 @@ export const placeOrder = async (req, res, next) => {
       method,
       payNow,
       notes,
-      transactionId,
+      transactionId: verifiedQrMeta?.transactionId || transactionId,
+      provider: verifiedQrMeta?.provider || (payNow && confirmationSource === 'qr_sandbox' ? provider : 'sandbox'),
+      providerOrderId: verifiedQrMeta?.providerOrderId || '',
+      providerPaymentId: verifiedQrMeta?.providerPaymentId || '',
+      confirmationSource:
+        verifiedQrMeta?.confirmationSource || confirmationSource || (payNow ? 'direct' : ''),
       orderType: 'regular',
     });
 
@@ -218,6 +240,7 @@ export const placeOrder = async (req, res, next) => {
       pickupTime: order.pickupTime,
       paymentMethod: method,
       paymentStatus: order.paymentStatus,
+      confirmationSource: payment.confirmationSource,
       transactionId: payment.transactionId,
     });
 
@@ -652,6 +675,100 @@ export const submitOrderFeedback = async (req, res, next) => {
   }
 };
 
+// @desc    Generate a Can Cafe Sandbox QR payment intent for active cart checkout (before Place Order)
+// @route   POST /api/canteen/checkout/qr-intent
+// @access  Private (canteen.order)
+export const createCheckoutQrIntent = async (req, res, next) => {
+  try {
+    assertNoSensitivePaymentCredentials(req.body);
+    const { items = [], provider } = req.body;
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ success: false, message: 'Cart cannot be empty for QR generation' });
+    }
+
+    const requestedIds = items.map((i) => i.menuItem).filter(Boolean);
+    const menuDocs = await MenuItem.find({ _id: { $in: requestedIds } });
+    const menuMap = new Map((menuDocs || []).map((m) => [m._id.toString(), m]));
+
+    let exactTotal = 0;
+    for (const line of items) {
+      const qty = Math.floor(Number(line.quantity || 0));
+      if (qty < 1) {
+        return res.status(400).json({ success: false, message: 'Item quantity must be at least 1' });
+      }
+      const doc = menuMap.get(String(line.menuItem));
+      if (!doc || !doc.availability || doc.stock < qty) {
+        return res.status(400).json({
+          success: false,
+          message: `${doc?.name || 'Item'} is unavailable or lacks stock`,
+        });
+      }
+      exactTotal += Number(doc.price) * qty;
+    }
+
+    const qrIntent = await createQrPaymentIntent({
+      amount: exactTotal,
+      referenceTag: 'CANCAFE',
+      requestedProvider: provider,
+    });
+
+    await logAudit(req, 'CANTEEN_CHECKOUT_QR_CREATED', 'Payment', null, {
+      merchantName: qrIntent.merchantName,
+      provider: qrIntent.provider,
+      providerOrderId: qrIntent.providerOrderId,
+      amount: qrIntent.amount,
+      mode: qrIntent.mode,
+    });
+
+    res.json({
+      success: true,
+      data: qrIntent,
+      message: `${qrIntent.merchantName} sandbox QR generated for ₹${qrIntent.amount}`,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Verify / trigger Sandbox QR payment confirmation for active cart checkout (before Place Order)
+// @route   POST /api/canteen/checkout/qr-confirm
+// @access  Private (canteen.order)
+export const confirmCheckoutQrPayment = async (req, res, next) => {
+  try {
+    assertNoSensitivePaymentCredentials(req.body);
+    const { provider, providerOrderId, amount, signature, providerPaymentId } = req.body;
+
+    const verified = verifyCheckoutQrConfirmation({
+      provider,
+      providerOrderId,
+      amount,
+      signature,
+      providerPaymentId,
+    });
+
+    await logAudit(req, 'CANTEEN_CHECKOUT_QR_CONFIRMED', 'Payment', null, {
+      merchantName: verified.merchantName,
+      provider: verified.provider,
+      providerOrderId: verified.providerOrderId,
+      transactionId: verified.transactionId,
+      amount: Number(amount),
+      confirmationSource: verified.confirmationSource,
+    });
+
+    res.json({
+      success: true,
+      data: {
+        ...verified,
+        amount: Number(amount),
+        sandboxSignature: signature || '',
+      },
+      message: `Sandbox QR payment verified for ${verified.merchantName}`,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // @desc    Generate an order-specific Sandbox QR payment intent (Razorpay / Cashfree)
 // @route   POST /api/canteen/orders/:id/qr-intent
 // @access  Private (ordering customer or Canteen staff)
@@ -691,8 +808,6 @@ export const createOrderQrIntent = async (req, res, next) => {
     payment.provider = qrIntent.provider;
     payment.mode = qrIntent.mode;
     payment.providerOrderId = qrIntent.providerOrderId;
-    payment.qrPayload = qrIntent.qrPayload;
-    payment.qrDataUrl = qrIntent.qrDataUrl;
     payment.qrExpiresAt = qrIntent.expiresAt;
     await payment.save();
 

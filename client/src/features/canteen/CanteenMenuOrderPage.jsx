@@ -16,6 +16,7 @@ import {
   ClipboardList,
   Sparkles,
   QrCode,
+  RefreshCw,
 } from 'lucide-react';
 import api from '../../api/axios';
 import Card from '../../components/common/Card';
@@ -35,68 +36,12 @@ const PICKUP_SLOTS = [
   '04:30 PM - 04:45 PM',
 ];
 
-/**
- * Deterministic visual Dummy/Mock QR SVG matrix for offline/demo online payments.
- * Stores no external gateway secrets, card numbers, or customer UPI credentials.
- */
-const DummyQrCodeSvg = ({ seedText = 'CANTEEN-DEMO', size = 148 }) => {
-  const dim = 21;
-  const cells = [];
-
-  const isFinder = (r, c) => {
-    const inTopLeft = r < 7 && c < 7;
-    const inTopRight = r < 7 && c >= dim - 7;
-    const inBottomLeft = r >= dim - 7 && c < 7;
-    if (!inTopLeft && !inTopRight && !inBottomLeft) return null;
-    const lr = r < 7 ? r : r - (dim - 7);
-    const lc = c < 7 ? c : c - (dim - 7);
-    if (lr === 0 || lr === 6 || lc === 0 || lc === 6) return true;
-    if (lr >= 2 && lr <= 4 && lc >= 2 && lc <= 4) return true;
-    return false;
-  };
-
-  let hash = 2166136261;
-  for (let i = 0; i < seedText.length; i++) {
-    hash ^= seedText.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-
-  for (let r = 0; r < dim; r++) {
-    for (let c = 0; c < dim; c++) {
-      const finderBit = isFinder(r, c);
-      let filled = false;
-      if (finderBit !== null) {
-        filled = finderBit;
-      } else {
-        const bitSeed = Math.imul(hash ^ (r * 31 + c * 17), 2654435761) >>> 0;
-        filled = (bitSeed & 1) === 1;
-      }
-      if (filled) {
-        cells.push(<rect key={`${r}-${c}`} x={c} y={r} width={1} height={1} fill="#0f172a" />);
-      }
-    }
-  }
-
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox={`-1 -1 ${dim + 2} ${dim + 2}`}
-      className="rounded-lg border border-slate-200 bg-white shadow-sm shrink-0"
-      role="img"
-      aria-label={`Mock payment QR code for ${seedText}`}
-    >
-      <rect x={-1} y={-1} width={dim + 2} height={dim + 2} fill="#ffffff" />
-      {cells}
-    </svg>
-  );
-};
-
 const CanteenMenuOrderPage = ({ initialTab = 'menu' }) => {
   const user = useAuthStore((s) => s.user);
   const [activeTab, setActiveTab] = useState(initialTab);
   const [items, setItems] = useState([]);
   const [activeOrdersCount, setActiveOrdersCount] = useState(0);
+  const [ordersRefreshKey, setOrdersRefreshKey] = useState(0);
   const [meta, setMeta] = useState({ maxUnpaidCashOrders: 2, largeOrderPrepayThreshold: 500 });
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -109,12 +54,16 @@ const CanteenMenuOrderPage = ({ initialTab = 'menu' }) => {
   const [cart, setCart] = useState({});
   const [pickupTime, setPickupTime] = useState(PICKUP_SLOTS[0]);
   const [method, setMethod] = useState('cash');
-  const [mockQrPaid, setMockQrPaid] = useState(false);
   const [notes, setNotes] = useState('');
   const [placedOrder, setPlacedOrder] = useState(null);
-  const [placedOrderQr, setPlacedOrderQr] = useState(null);
   const [approvedEvents, setApprovedEvents] = useState([]);
   const [linkedEventReqId, setLinkedEventReqId] = useState('');
+
+  // Genuine Sandbox QR Checkout State (active in Your Cart ONLY; cleared cleanly on Place Order)
+  const [qrProvider, setQrProvider] = useState('razorpay');
+  const [checkoutQr, setCheckoutQr] = useState(null);
+  const [qrLoading, setQrLoading] = useState(false);
+  const [sandboxConfirmed, setSandboxConfirmed] = useState(null);
 
   const fetchMenu = async () => {
     try {
@@ -123,8 +72,7 @@ const CanteenMenuOrderPage = ({ initialTab = 'menu' }) => {
         api.get('/canteen/catering/events').catch(() => ({ data: { events: [] } })),
         api.get('/canteen/orders/mine').catch(() => ({ data: [] })),
       ]);
-      const list = menuRes.data || [];
-      setItems(list);
+      setItems(menuRes.data || []);
       if (menuRes.meta) setMeta(menuRes.meta);
       setApprovedEvents(evRes.data?.events || []);
       const activeCnt = (mineRes.data || []).filter((o) =>
@@ -158,7 +106,6 @@ const CanteenMenuOrderPage = ({ initialTab = 'menu' }) => {
     });
   }, [items, category, search]);
 
-  // Keep selected dropdown item valid across category/search filters
   useEffect(() => {
     if (filteredItems.length === 0) {
       setSelectedItemId('');
@@ -200,15 +147,59 @@ const CanteenMenuOrderPage = ({ initialTab = 'menu' }) => {
     [cartEntries]
   );
 
-  const mockCheckoutRef = useMemo(() => {
-    const itemCount = cartEntries.reduce((s, e) => s + e.quantity, 0);
-    return `DEMO-UPI-${cartTotal}-${itemCount || 0}`;
-  }, [cartTotal, cartEntries]);
+  // Automatically generate a genuine Can Cafe Sandbox QR whenever Online (Sandbox QR) is selected with items in cart
+  const generateCheckoutQr = async () => {
+    if (method !== 'online' || cartEntries.length === 0) {
+      setCheckoutQr(null);
+      setSandboxConfirmed(null);
+      return;
+    }
+    setQrLoading(true);
+    setSandboxConfirmed(null);
+    try {
+      const res = await api.post('/canteen/checkout/qr-intent', {
+        items: cartEntries.map(({ item, quantity }) => ({
+          menuItem: item._id,
+          quantity,
+        })),
+        provider: qrProvider,
+      });
+      setCheckoutQr(res.data || null);
+    } catch (err) {
+      toast.error(err.message || 'Could not generate Can Cafe Sandbox QR');
+      setCheckoutQr(null);
+    } finally {
+      setQrLoading(false);
+    }
+  };
 
-  // Reset simulated online approval if cart total changes
   useEffect(() => {
-    setMockQrPaid(false);
-  }, [cartTotal, method]);
+    if (method === 'online' && cartEntries.length > 0) {
+      generateCheckoutQr();
+    } else {
+      setCheckoutQr(null);
+      setSandboxConfirmed(null);
+    }
+  }, [method, cartTotal, qrProvider, cartEntries.length]);
+
+  const handleConfirmSandboxCheckoutQr = async () => {
+    if (!checkoutQr) return;
+    setQrLoading(true);
+    try {
+      const res = await api.post('/canteen/checkout/qr-confirm', {
+        provider: checkoutQr.provider,
+        providerOrderId: checkoutQr.providerOrderId,
+        amount: checkoutQr.amount,
+        signature: checkoutQr.sandboxSignature || '',
+      });
+      setSandboxConfirmed(res.data);
+      toast.success(`Can Cafe Sandbox QR paid (${res.data.transactionId}) — click Place Order to get your token.`);
+    } catch (err) {
+      toast.error(err.message || 'Sandbox QR verification failed');
+    } finally {
+      setQrLoading(false);
+    }
+  };
 
   const updateCartQty = (item, delta) => {
     setCart((prev) => {
@@ -241,6 +232,11 @@ const CanteenMenuOrderPage = ({ initialTab = 'menu' }) => {
       return;
     }
 
+    if (method === 'online' && !sandboxConfirmed) {
+      toast.error('Please click "Confirm Sandbox QR Payment" above first to authorize your Can Cafe QR payment.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const payload = {
@@ -250,8 +246,13 @@ const CanteenMenuOrderPage = ({ initialTab = 'menu' }) => {
         })),
         pickupTime,
         method,
-        payNow: method === 'online' ? mockQrPaid : false,
-        transactionId: method === 'online' && mockQrPaid ? mockCheckoutRef : '',
+        payNow: method === 'online' && Boolean(sandboxConfirmed),
+        transactionId: sandboxConfirmed?.transactionId || '',
+        provider: sandboxConfirmed?.provider || 'sandbox',
+        providerOrderId: sandboxConfirmed?.providerOrderId || '',
+        providerPaymentId: sandboxConfirmed?.providerPaymentId || '',
+        sandboxSignature: sandboxConfirmed?.sandboxSignature || '',
+        confirmationSource: sandboxConfirmed?.confirmationSource || '',
         notes: notes.trim(),
       };
 
@@ -264,54 +265,19 @@ const CanteenMenuOrderPage = ({ initialTab = 'menu' }) => {
 
       const newOrder = res.data?.order || res.data;
       setPlacedOrder(newOrder);
-      setPlacedOrderQr(null);
 
-      // If Online was chosen without clicking Simulate first, fetch the backend QR intent automatically
-      if (method === 'online' && !mockQrPaid && newOrder?._id) {
-        try {
-          const qrRes = await api.post(`/canteen/orders/${newOrder._id}/qr-intent`, {
-            provider: 'razorpay',
-          });
-          setPlacedOrderQr(qrRes.data?.qrIntent || null);
-        } catch {
-          // Non-blocking: user can also generate/pay in My Orders tab
-        }
-      }
-
+      // Cleanly reset cart and clear active checkout QR state immediately upon placement
+      setCheckoutQr(null);
+      setSandboxConfirmed(null);
       setCart({});
       setNotes('');
       setLinkedEventReqId('');
-      setMockQrPaid(false);
       setActiveOrdersCount((c) => c + 1);
+      setOrdersRefreshKey((k) => k + 1);
       toast.success(`Order placed! Pickup Token: ${newOrder?.token || ''}`);
       fetchMenu();
     } catch (err) {
       toast.error(err.message || 'Could not place canteen order');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleConfirmPendingPlacedQr = async () => {
-    if (!placedOrder?._id) return;
-    setSubmitting(true);
-    try {
-      let sig = placedOrderQr?.sandboxSignature || '';
-      if (!sig) {
-        const qrRes = await api.post(`/canteen/orders/${placedOrder._id}/qr-intent`, {
-          provider: 'razorpay',
-        });
-        sig = qrRes.data?.qrIntent?.sandboxSignature || '';
-      }
-      const confirmRes = await api.post(`/canteen/orders/${placedOrder._id}/qr-confirm`, {
-        signature: sig,
-      });
-      setPlacedOrder(confirmRes.data?.order || { ...placedOrder, paymentStatus: 'Paid' });
-      setPlacedOrderQr(null);
-      toast.success(`Mock QR Payment confirmed for ${placedOrder.token}!`);
-      fetchMenu();
-    } catch (err) {
-      toast.error(err.message || 'Could not confirm mock QR payment');
     } finally {
       setSubmitting(false);
     }
@@ -327,10 +293,10 @@ const CanteenMenuOrderPage = ({ initialTab = 'menu' }) => {
         <div>
           <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
             <UtensilsCrossed className="w-6 h-6 text-brand-600" />
-            Order Food — Campus Canteen
+            Order Food — Can Cafe (Campus Canteen)
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Select items from the menu dropdown, review your cart &amp; dummy QR checkout, and track active tokens.
+            Select items from the menu dropdown, scan/confirm Can Cafe Sandbox QR at checkout, and track active tokens below.
           </p>
         </div>
 
@@ -353,7 +319,7 @@ const CanteenMenuOrderPage = ({ initialTab = 'menu' }) => {
               }`}
             >
               <ClipboardList className="w-3.5 h-3.5" />
-              My Orders &amp; Tracker
+              My Orders
               {activeOrdersCount > 0 && (
                 <span className="px-1.5 py-0.5 rounded-full bg-brand-600 text-white text-[10px]">
                   {activeOrdersCount}
@@ -372,6 +338,7 @@ const CanteenMenuOrderPage = ({ initialTab = 'menu' }) => {
       {activeTab === 'orders' ? (
         <MyCanteenOrdersPage
           embedded
+          refreshKey={ordersRefreshKey}
           onBrowseMenu={() => setActiveTab('menu')}
           onOrdersLoaded={(list) =>
             setActiveOrdersCount(
@@ -384,7 +351,7 @@ const CanteenMenuOrderPage = ({ initialTab = 'menu' }) => {
       ) : (
         <>
           {placedOrder && (
-            <Card className="border-emerald-200 bg-emerald-50/70 space-y-3">
+            <Card className="border-emerald-200 bg-emerald-50/70">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-start gap-3">
                   <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0 mt-0.5" />
@@ -393,49 +360,21 @@ const CanteenMenuOrderPage = ({ initialTab = 'menu' }) => {
                       Order Confirmed — Pickup Token: <span className="font-mono text-lg">{placedOrder.token}</span>
                     </h2>
                     <p className="text-sm text-emerald-800 mt-0.5">
-                      Slot: {placedOrder.pickupTime} • Total: ₹{placedOrder.total} • Payment: {placedOrder.paymentStatus} ({placedOrder.paymentMethod})
+                      Slot: {placedOrder.pickupTime} • Total: ₹{placedOrder.total} •{' '}
+                      {placedOrder.paymentMethod === 'online' && placedOrder.paymentStatus === 'Paid'
+                        ? 'Paid via Sandbox QR'
+                        : `${placedOrder.paymentStatus} (${placedOrder.paymentMethod})`}
                     </p>
                   </div>
                 </div>
                 <Button variant="primary" size="sm" onClick={() => setActiveTab('orders')}>
-                  Track Token in My Orders
+                  View in My Orders
                 </Button>
               </div>
-
-              {placedOrder.paymentMethod === 'online' && placedOrder.paymentStatus === 'Pending' && (
-                <div className="p-3 rounded-lg bg-white border border-emerald-200 flex flex-col sm:flex-row items-center gap-4">
-                  {placedOrderQr?.qrDataUrl ? (
-                    <img
-                      src={placedOrderQr.qrDataUrl}
-                      alt={`QR for ${placedOrder.token}`}
-                      className="w-28 h-28 rounded border border-slate-200"
-                    />
-                  ) : (
-                    <DummyQrCodeSvg seedText={`${placedOrder.token}|${placedOrder.total}`} size={112} />
-                  )}
-                  <div className="flex-1 text-xs space-y-1.5">
-                    <p className="font-bold text-slate-900">
-                      Pending Mock Online QR — ₹{placedOrder.total}
-                    </p>
-                    <p className="font-mono text-slate-500">
-                      Ref: {placedOrderQr?.providerOrderId || `DEMO-UPI-${placedOrder.token}`}
-                    </p>
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      icon={QrCode}
-                      loading={submitting}
-                      onClick={handleConfirmPendingPlacedQr}
-                    >
-                      Confirm Mock QR Payment (Demo)
-                    </Button>
-                  </div>
-                </div>
-              )}
             </Card>
           )}
 
-          {/* Menu Only in Control Dropdown Bar (No Menu Cards Grid on Canvas) */}
+          {/* Menu Dropdown Bar (Zero menu cards cluttering canvas) */}
           <Card>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div>
@@ -506,7 +445,7 @@ const CanteenMenuOrderPage = ({ initialTab = 'menu' }) => {
             </div>
           </Card>
 
-          {/* Clean Canvas: Left = Selected Item Action Panel, Right = Cart & Dummy QR Checkout */}
+          {/* Clean Canvas: Left = Selected Dish Controls, Right = Your Cart & Can Cafe Sandbox QR Checkout */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
             <Card>
               <h2 className="text-base font-bold text-slate-900 flex items-center gap-2 mb-3">
@@ -584,7 +523,7 @@ const CanteenMenuOrderPage = ({ initialTab = 'menu' }) => {
               )}
             </Card>
 
-            {/* Cart, Pickup Slot & Mock QR Payment Checkout */}
+            {/* Your Cart & Can Cafe Sandbox QR Checkout */}
             <Card>
               <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2 mb-4">
                 <ShoppingBag className="w-5 h-5 text-brand-600" />
@@ -593,7 +532,7 @@ const CanteenMenuOrderPage = ({ initialTab = 'menu' }) => {
 
               {cartEntries.length === 0 ? (
                 <div className="text-center py-8 text-sm text-slate-500 border border-dashed border-slate-200 rounded-lg">
-                  Pick a dish from the dropdown on the left bar and click Add to Cart.
+                  Pick a dish from the dropdown above and click Add to Cart.
                 </div>
               ) : (
                 <form onSubmit={handlePlaceOrder} className="space-y-4">
@@ -714,7 +653,7 @@ const CanteenMenuOrderPage = ({ initialTab = 'menu' }) => {
                         }`}
                       >
                         <CreditCard className="w-4 h-4" />
-                        Online (Mock QR)
+                        Online (Sandbox QR)
                       </button>
                     </div>
 
@@ -724,43 +663,83 @@ const CanteenMenuOrderPage = ({ initialTab = 'menu' }) => {
                       </p>
                     )}
 
+                    {/* Genuine Can Cafe Sandbox QR generated inside Your Cart checkout ONLY */}
                     {method === 'online' && (
-                      <div className="mt-3 p-3.5 rounded-xl border border-brand-200 bg-brand-50/40 space-y-3">
-                        <div className="flex flex-col sm:flex-row items-center gap-4">
-                          <DummyQrCodeSvg seedText={mockCheckoutRef} size={132} />
-                          <div className="flex-1 space-y-1.5 text-xs">
-                            <p className="font-bold text-slate-900 flex items-center gap-1.5">
+                      <div className="mt-3 p-4 rounded-xl border border-brand-200 bg-brand-50/40 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-brand-700">
+                              Merchant: {checkoutQr?.merchantName || 'Can Cafe'}
+                            </span>
+                            <p className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
                               <QrCode className="w-4 h-4 text-brand-600" />
-                              Mock Demo QR Code — ₹{cartTotal}
+                              Online (Sandbox QR) — ₹{cartTotal}
                             </p>
-                            <p className="font-mono text-[11px] text-slate-600">
-                              Ref: {mockCheckoutRef}
-                            </p>
-                            <p className="text-slate-500">
-                              Simulated QR payment for demo use. No real UPI or card credentials are entered or stored.
-                            </p>
+                          </div>
 
-                            {mockQrPaid ? (
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-semibold">
-                                <CheckCircle2 className="w-3.5 h-3.5" />
-                                Mock QR Payment Simulated (Paid)
-                              </span>
-                            ) : (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="secondary"
-                                icon={CheckCircle2}
-                                onClick={() => {
-                                  setMockQrPaid(true);
-                                  toast.success('Mock QR payment verified! Click Place Paid Order to generate token.');
-                                }}
-                              >
-                                Simulate Payment Success (Demo)
-                              </Button>
-                            )}
+                          <div className="flex items-center gap-1.5">
+                            <select
+                              value={qrProvider}
+                              onChange={(e) => setQrProvider(e.target.value)}
+                              className="px-2 py-1 border border-slate-200 rounded text-xs bg-white"
+                              aria-label="Sandbox Payment Adapter"
+                            >
+                              <option value="razorpay">Razorpay Sandbox</option>
+                              <option value="cashfree">Cashfree Sandbox</option>
+                            </select>
+                            <button
+                              type="button"
+                              onClick={generateCheckoutQr}
+                              title="Regenerate Sandbox QR"
+                              className="p-1.5 rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                            >
+                              <RefreshCw className={`w-3.5 h-3.5 ${qrLoading ? 'animate-spin' : ''}`} />
+                            </button>
                           </div>
                         </div>
+
+                        {qrLoading && !checkoutQr ? (
+                          <div className="py-6 text-center text-xs text-slate-500">
+                            Generating genuine Can Cafe Sandbox QR code...
+                          </div>
+                        ) : checkoutQr?.qrDataUrl ? (
+                          <div className="flex flex-col sm:flex-row items-center gap-4">
+                            <img
+                              src={checkoutQr.qrDataUrl}
+                              alt={`Can Cafe Sandbox QR Code for ₹${checkoutQr.amount}`}
+                              className="w-36 h-36 rounded-lg border border-slate-200 bg-white p-1.5 shadow-sm shrink-0"
+                            />
+                            <div className="flex-1 space-y-2 text-xs">
+                              <p className="font-semibold text-slate-900">
+                                Payee: Can Cafe ({String(checkoutQr.provider).toUpperCase()} Sandbox)
+                              </p>
+                              <p className="font-mono text-[11px] text-slate-600 break-all">
+                                Ref: {checkoutQr.providerOrderId}
+                              </p>
+                              <p className="text-slate-500">
+                                Genuine scannable sandbox UPI QR URI for ₹{checkoutQr.amount}. No raw card or UPI credentials are saved in DB.
+                              </p>
+
+                              {sandboxConfirmed ? (
+                                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-semibold">
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  Paid via Sandbox QR ({sandboxConfirmed.transactionId})
+                                </div>
+                              ) : (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="primary"
+                                  icon={CheckCircle2}
+                                  loading={qrLoading}
+                                  onClick={handleConfirmSandboxCheckoutQr}
+                                >
+                                  Confirm Sandbox QR Payment
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                        ) : null}
                       </div>
                     )}
                   </div>
@@ -779,14 +758,46 @@ const CanteenMenuOrderPage = ({ initialTab = 'menu' }) => {
                     />
                   </div>
 
-                  <Button type="submit" variant="primary" className="w-full" loading={submitting}>
-                    {method === 'online' && mockQrPaid
-                      ? `Place Paid Order • ₹${cartTotal}`
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    className="w-full"
+                    loading={submitting}
+                    disabled={method === 'online' && !sandboxConfirmed}
+                  >
+                    {method === 'online'
+                      ? sandboxConfirmed
+                        ? `Place Paid Order • ₹${cartTotal}`
+                        : 'Confirm Sandbox QR Above to Place Order'
                       : `Place Order • ₹${cartTotal}`}
                   </Button>
                 </form>
               )}
             </Card>
+          </div>
+
+          {/* Clean My Orders Section Below Checkout (Zero QR Codes Rendered Here) */}
+          <div className="pt-2 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                <ClipboardList className="w-5 h-5 text-brand-600" />
+                My Orders
+              </h2>
+              <span className="text-xs text-slate-500">
+                Live pickup token, order progress &amp; payment badge
+              </span>
+            </div>
+            <MyCanteenOrdersPage
+              embedded
+              refreshKey={ordersRefreshKey}
+              onOrdersLoaded={(list) =>
+                setActiveOrdersCount(
+                  (list || []).filter((o) =>
+                    ['Placed', 'Accepted', 'Preparing', 'Ready'].includes(o.status)
+                  ).length
+                )
+              }
+            />
           </div>
         </>
       )}
